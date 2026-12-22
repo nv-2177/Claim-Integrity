@@ -12,9 +12,9 @@ against the official statement. Status: done, part, todo.
 | Set C, 50+ adversarial cases | make_cases.py, gold_cases.csv | test_set_sizes | part: awaiting human review |
 | Strict ingestion, whole-file refusal | ingest.py | test_reload.py | part: made-up files only, real files needed |
 | Version store, releases, hash-chained audit | store.py | test_reload.py | done |
-| Reference engine | reference.py | | todo (P3) |
-| Vectorised PTP and MUE engine | engine.py | | todo (P3) |
-| Precision and recall by set, type, indicator | engine.py, check.py | | todo (P3) |
+| Reference engine | reference.py | test_engine.py | done |
+| Vectorised PTP and MUE engine | engine.py | test_engine.py | done |
+| Precision and recall by set, type, indicator | check.py | test_gold_precision_and_recall | part: set B not run, cases unapproved |
 | Claim stream from DE-SynPUF | claims.py | | todo (P4) |
 | Late lines produce versioned adjustments | engine.py, store.py | | todo (P4) |
 | 1,000,000 lines under 60 s (target 20 s) | bench.py | | todo (P4) |

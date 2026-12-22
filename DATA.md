@@ -38,13 +38,13 @@ before the Phase 3 gate.
 | D-17 | MAI 1: each line is tested alone; over the limit denies all units on that line. | CMS-DOCUMENTED | PM Ch. I V |
 | D-18 | MAI 2 and 3: units of a code are summed per group (D-15); over the limit denies all units on all those lines. MAI 2 is absolute. | CMS-DOCUMENTED. FAQ says "on the current claim"; we follow PM ("for that date of service") | PM Ch. I V; FAQ |
 | D-19 | A code absent from the MUE table has "no published MUE" (CMS keeps some confidential), which the trace states. | CMS-DOCUMENTED | TOOLS p.15; FAQ |
-| D-20 | Invalid lines are quarantined with one reason, first match of: missing field, bad source, bad code, bad modifier, bad units, bad date, no loaded quarter. Valid: code `dddd[0-9A-Z]` or `Adddd`; at most 4 two-character modifiers; units a whole number 1-99999; date `YYYY-MM-DD` or `YYYYMMDD`. "No loaded quarter" includes a missing PTP or MUE table needed for that source. | OUR-ASSUMPTION | |
+| D-20 | Invalid lines are quarantined with one reason, first match of: missing field, bad source, bad code, bad modifier, bad units, bad date, no loaded quarter. Valid: code `dddd[0-9A-Z]` or `Adddd`; at most 4 different two-character modifiers; units a whole number 1-99999; date `YYYY-MM-DD` or `YYYYMMDD`. "No loaded quarter" includes a missing PTP or MUE table needed for that source. | OUR-ASSUMPTION | |
 | D-21 | A quarantined line takes no part in any edit. | OUR-ASSUMPTION | |
 | D-22 | Codes, modifiers and source are trimmed and case-folded; repeated modifiers count once; `2.0` units are accepted as 2. | OUR-ASSUMPTION | |
 | D-23 | A well-formed code found in no table is processed and paid. | OUR-ASSUMPTION | |
 | D-24 | Bypass is judged per pair of lines. A Column Two line is denied if **any eligible** Column One line in its group pairs with it unbypassed. | OUR-ASSUMPTION | Keeps results independent of line order |
 | D-25 | Duplicate input lines are separate lines with their own sequence IDs: they are edited, summed and reported, not dropped. | OUR-ASSUMPTION | |
-| D-26 | Every bypass is recorded for audit. A bypass is not evidence of clinical justification. | CMS-DOCUMENTED | PM Ch. I E |
+| D-26 | Every bypass is recorded for audit, unless another line pairing denies the same line under the same rule. A bypass is not evidence of clinical justification. | CMS-DOCUMENTED | PM Ch. I E |
 | D-27 | Rule IDs: `PTP-{PRA,OPH}-{col1}-{col2}`, `MUE-{PRA,OPH,DME}-{code}`; table version `{quarter}.r{release}`. | OUR-ASSUMPTION | |
 | D-28 | MUE denials with MAI 1 and MAI 3 are marked reviewable on appeal; MAI 2 is not. | CMS-DOCUMENTED | PM Intro (MAI 1 or 3 may be paid on appeal) |
 | D-29 | If edits form a loop among lines present (A denies B denies C denies A) and nothing else settles it, D-16 has no answer. Those lines are neither denied nor silently paid: they are marked FLAG for manual review. | OUR-ASSUMPTION | No CMS source. Ingestion counts loops in each table |

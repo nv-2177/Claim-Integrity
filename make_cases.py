@@ -241,9 +241,9 @@ def build_a() -> None:
          L("Z1016", exp="DENY", edits=(ab,)), L("Z1017"), L("Z1028", exp="DENY", edits=(cd,)))
     case("A", "chain of four listed in reverse", "D-16", L("Z1028", exp="DENY", edits=(cd,)),
          L("Z1017"), L("Z1016", exp="DENY", edits=(ab,)), L("Z1015"))
-    case("A", "chain: bypass of A-B leaves B-C denial", "D-16", L("Z1015"),
+    case("A", "chain: 59 on B also bypasses B-C, where B is column one", "D-16 D-11", L("Z1015"),
          L("Z1016", "59", edits=(bypass("Z1015", "Z1016"),)),
-         L("Z1017", exp="DENY", edits=(deny("Z1016", "Z1017"),)))
+         L("Z1017", edits=(bypass("Z1016", "Z1017"),)))
 
     # MUE: under, at and over each limit, every indicator and table
     tables = {"practitioner": ("PRA", (("Z4001", 2, 1), ("Z4002", 2, 2), ("Z4003", 3, 3), ("Z4007", 100, 3))),
@@ -318,8 +318,9 @@ def build_eligibility() -> None:
     case("A", "three-code loop is flagged for review", "D-29",
          L("Z1031", exp="FLAG", edits=(cycle(*ca),)), L("Z1032", exp="FLAG", edits=(cycle(*ab),)),
          L("Z1033", exp="FLAG", edits=(cycle(*bc),)))
-    case("A", "loop broken by a bypass resolves", "D-29 D-16", L("Z1031"),
-         L("Z1032", "59", edits=(bypass(*ab),)), L("Z1033", exp="DENY", edits=(deny(*bc),)))
+    case("A", "loop broken by a bypass resolves", "D-29 D-16 D-11",
+         L("Z1031", exp="DENY", edits=(deny(*ca),)),
+         L("Z1032", "59"), L("Z1033", edits=(bypass(*bc),)))
     case("A", "loop broken by a line limit resolves", "D-29 D-16",
          L("Z1031", units=3, exp="DENY", edits=(mue("Z1031"),)), L("Z1032"),
          L("Z1033", exp="DENY", edits=(deny(*bc),)))

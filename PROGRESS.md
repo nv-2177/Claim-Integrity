@@ -19,6 +19,15 @@ Due before the Phase 3 gate:
 
 Also open: PS3.txt; D-29 (loops) and the D-13 LT+RT reading are our assumptions.
 
-Next: Phase 3 (reference engine, then fast engine).
+## Phase 3: two engines (PARTIAL)
+
+`python check.py`: precision and recall 1.0000 on set A (280 expected edits) and set C (55),
+for every edit type and indicator. Reference and fast engine agree on 120,000+ random lines.
+Four deliberately broken rules are each caught.
+
+While building, the reference engine showed **three wrong expectations in set A** (bypass
+and eligibility cases). They were corrected against DATA.md.
+
+Not passed: set B (needs CMS files) and teammate review of the cases.
 
 Commands: `python make_cases.py`, `python -m pytest -q`, `python ingest.py --sample --activate`
