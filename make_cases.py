@@ -50,6 +50,11 @@ def ptp_rows() -> list[dict]:
     add("PRA", "Z1020", "Z1021", 1, "2026-07-01", "2026-09-30")
     add("PRA", "Z1022", "Z1023", 0, "2027-01-01", quarters=("2027Q1",))
     add("PRA", "Z1026", "Z1027", 1, "2026-08-01", "2026-08-01")
+    add("PRA", "Z1017", "Z1028", 1)
+    add("PRA", "Z1029", "Z1030", 1)
+    add("PRA", "Z1031", "Z1032", 1)  # Z1031 -> Z1032 -> Z1033 -> Z1031 is a loop
+    add("PRA", "Z1032", "Z1033", 1)
+    add("PRA", "Z1033", "Z1031", 1)
     add("OPH", "Z1001", "Z1002", 1)
     add("OPH", "Z1003", "Z1004", 1)
     add("OPH", "Z3001", "Z3002", 0)
@@ -74,6 +79,8 @@ def mue_rows() -> list[dict]:
     add("PRA", "Z4007", 100, 3)
     add("PRA", "Z1002", 1, 2)
     add("PRA", "Z1003", 5, 2)
+    add("PRA", "Z1029", 2, 1)
+    add("PRA", "Z1031", 2, 1)
     add("OPH", "Z1002", 1, 2)
     add("OPH", "Z4001", 4, 1)
     add("OPH", "Z4002", 6, 2)
@@ -109,6 +116,10 @@ def bypass(c1, c2, table="PRA"):
     return ("BYPASS", table, c1, c2)
 
 
+def cycle(c1, c2, table="PRA"):
+    return ("CYCLE", table, c1, c2)
+
+
 def mue(code, table="PRA"):
     return ("MUE", table, code)
 
@@ -119,7 +130,7 @@ def case(test_set, title, decisions, *lines, dos=D, source="practitioner"):
     rows = []
     for n, ln in enumerate(lines, 1):
         ldos = ln.get("dos", dos)
-        edits = ";".join(f"{e[0]}:{e[0].replace('BYPASS', 'PTP')}-{e[1]}-{'-'.join(e[2:])}"
+        edits = ";".join(f"{e[0]}:{'MUE' if e[0] == 'MUE' else 'PTP'}-{e[1]}-{'-'.join(e[2:])}"
                          f"@{quarter_of(ldos)}.r1" for e in ln["edits"])
         rows.append(dict(
             case_id=cid, set=test_set, title=title, decisions=decisions, line_no=n,
@@ -175,12 +186,16 @@ def build_a() -> None:
     # Anatomic modifiers on both lines
     for a, b in (("LT", "RT"), ("F1", "F2"), ("E1", "E3"), ("T1", "TA"), ("LC", "RC"), ("FA", "F5")):
         pair(f"different sites {a}/{b} bypass", "D-13", "Z1003", "Z1004", "bypass", a, b)
-    for a in ("LT", "RT", "F1", "E1", "T5", "LD"):
+    for a in ANATOMIC:
         pair(f"same site {a} on both lines denies", "D-13", "Z1003", "Z1004", "deny", a, a)
-    for m in ("59", "XE", "XP", "XS", "XU", "58", "78", "79"):
+    for m in DISTINCT + EITHER:
         pair(f"same site plus {m} bypasses", "D-13", "Z1003", "Z1004", "bypass", "LT", f"LT {m}")
-    for m in ("91", "76"):
-        pair(f"same site plus {m} still denies", "D-13", "Z1003", "Z1004", "deny", "LT", f"LT {m}")
+    pair("same site plus 76 still denies", "D-13", "Z1003", "Z1004", "deny", "LT", "LT 76")
+    for m in EM_ONLY:
+        pair(f"same site plus {m} on the E/M line bypasses", "D-13 D-12", "Z1018", "Y2001",
+             "bypass", "LT", f"LT {m}")
+        pair(f"same site plus {m} on a non-E/M line denies", "D-13 D-12", "Z1003", "Z1004",
+             "deny", "LT", f"LT {m}")
 
     # Effective dates, deletion dates, quarter edges
     for dos, out, what in (("2026-08-14", "none", "day before effective"),
@@ -219,9 +234,13 @@ def build_a() -> None:
     case("A", "column one alone pays", "D-05", L("Z1001"))
     case("A", "column two listed before column one", "D-05",
          L("Z1002", exp="DENY", edits=d2), L("Z1001"))
-    case("A", "chain: B is denied and still denies C", "D-16", L("Z1015"),
-         L("Z1016", exp="DENY", edits=(deny("Z1015", "Z1016"),)),
-         L("Z1017", exp="DENY", edits=(deny("Z1016", "Z1017"),)))
+    case("A", "chain: denied B cannot deny C", "D-16", L("Z1015"),
+         L("Z1016", exp="DENY", edits=(deny("Z1015", "Z1016"),)), L("Z1017"))
+    ab, cd = deny("Z1015", "Z1016"), deny("Z1017", "Z1028")
+    case("A", "chain of four: C is payable so it denies D", "D-16", L("Z1015"),
+         L("Z1016", exp="DENY", edits=(ab,)), L("Z1017"), L("Z1028", exp="DENY", edits=(cd,)))
+    case("A", "chain of four listed in reverse", "D-16", L("Z1028", exp="DENY", edits=(cd,)),
+         L("Z1017"), L("Z1016", exp="DENY", edits=(ab,)), L("Z1015"))
     case("A", "chain: bypass of A-B leaves B-C denial", "D-16", L("Z1015"),
          L("Z1016", "59", edits=(bypass("Z1015", "Z1016"),)),
          L("Z1017", exp="DENY", edits=(deny("Z1016", "Z1017"),)))
@@ -275,7 +294,37 @@ def build_a() -> None:
            edits=(bypass("Z1001", "Z1002", "OPH"), mue("Z1002", "OPH"))), source="outpatient")
     case("A", "column one denied by MUE still denies column two", "D-16",
          L("Z1003", units=6, exp="DENY", edits=(mue("Z1003"),)),
-         L("Z1004", exp="DENY", edits=(deny("Z1003", "Z1004"),)))
+         L("Z1004"))
+    build_eligibility()
+
+
+def build_eligibility() -> None:
+    """D-16: which column-one lines are payable enough to deny anything."""
+    day = (mue("Z1003"),)
+    case("A", "day limit denies both column-one lines, column two pays", "D-16 D-18",
+         L("Z1003", units=3, exp="DENY", edits=day), L("Z1003", units=3, exp="DENY", edits=day),
+         L("Z1004"))
+    over = (mue("Z1029"),)
+    case("A", "one payable column-one line is enough to deny", "D-16 D-17 D-24",
+         L("Z1029", units=3, exp="DENY", edits=over), L("Z1029", units=1),
+         L("Z1030", exp="DENY", edits=(deny("Z1029", "Z1030"),)))
+    case("A", "every column-one line over its line limit, column two pays", "D-16 D-17",
+         L("Z1029", units=3, exp="DENY", edits=over), L("Z1029", units=4, exp="DENY", edits=over),
+         L("Z1030"))
+    case("A", "no bypass recorded when column one is not payable", "D-16",
+         L("Z1029", units=3, exp="DENY", edits=over), L("Z1030", "59"))
+
+    ab, bc, ca = ("Z1031", "Z1032"), ("Z1032", "Z1033"), ("Z1033", "Z1031")
+    case("A", "three-code loop is flagged for review", "D-29",
+         L("Z1031", exp="FLAG", edits=(cycle(*ca),)), L("Z1032", exp="FLAG", edits=(cycle(*ab),)),
+         L("Z1033", exp="FLAG", edits=(cycle(*bc),)))
+    case("A", "loop broken by a bypass resolves", "D-29 D-16", L("Z1031"),
+         L("Z1032", "59", edits=(bypass(*ab),)), L("Z1033", exp="DENY", edits=(deny(*bc),)))
+    case("A", "loop broken by a line limit resolves", "D-29 D-16",
+         L("Z1031", units=3, exp="DENY", edits=(mue("Z1031"),)), L("Z1032"),
+         L("Z1033", exp="DENY", edits=(deny(*bc),)))
+    case("A", "two codes of a loop are an ordinary pair", "D-29", L("Z1031"),
+         L("Z1032", exp="DENY", edits=(deny(*ab),)))
 
 
 def build_c() -> None:

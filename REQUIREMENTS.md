@@ -6,12 +6,12 @@ against the official statement. Status: done, part, todo.
 | Requirement | File | Test | Status |
 |---|---|---|---|
 | Typed schemas | schemas.py | test_engine.py | done |
-| Decision log with sources | DATA.md | test_every_decision_cited_by_a_case_is_documented | part: awaiting approval |
-| Set A, 200+ synthetic cases | make_cases.py, gold_cases.csv | test_set_sizes | part: awaiting human review |
+| Decision log with sources | DATA.md | test_every_decision_cited_by_a_case_is_documented | part: D-03, 13, 16, 18, 28 decided; rest proposed |
+| Set A, 200+ synthetic cases | make_cases.py, gold_cases.csv | test_set_sizes | part: **not approved**, teammate review due before Phase 3 gate |
 | Set B, 40+ real-row cases | build_real_cases.py | test_set_b_builder_on_made_up_files | part: needs CMS files |
 | Set C, 50+ adversarial cases | make_cases.py, gold_cases.csv | test_set_sizes | part: awaiting human review |
-| Strict ingestion, whole-file refusal | ingest.py | | todo (P2) |
-| Version store, releases, hash-chained audit | store.py | | todo (P2) |
+| Strict ingestion, whole-file refusal | ingest.py | test_reload.py | part: made-up files only, real files needed |
+| Version store, releases, hash-chained audit | store.py | test_reload.py | done |
 | Reference engine | reference.py | | todo (P3) |
 | Vectorised PTP and MUE engine | engine.py | | todo (P3) |
 | Precision and recall by set, type, indicator | engine.py, check.py | | todo (P3) |
@@ -20,7 +20,7 @@ against the official statement. Status: done, part, todo.
 | 1,000,000 lines under 60 s (target 20 s) | bench.py | | todo (P4) |
 | Hot reload, 0 lost or duplicated, pause < 100 ms | store.py, app.py | test_reload.py | todo (P5) |
 | Rule studio: draft, version, conflicts, simulate, approve | rules.py, assistant.py | test_rules.py | todo (P6) |
-| API endpoints | app.py | | todo (P2-P6) |
+| API endpoints (POST /releases and activate wrap ingest.py and store.py) | app.py | | todo (P5-P6) |
 | UI screens | index.html, app.js, style.css | | todo (P7) |
 | Advisory insights (optional) | insights.py | | todo (P7) |
 | Release checks, coverage 90%+, Docker, docs | check.py, Dockerfile, README.md, AI_USE.md | | todo (P8) |
@@ -28,12 +28,11 @@ against the official statement. Status: done, part, todo.
 ## Gaps and contradictions found in the brief
 
 1. PS3.txt is not in the folder.
-2. CMS Medicaid guidance applies a PTP edit only when Column One is payable; the brief
-   evaluates billed lines independently (D-16).
-3. The CMS FAQ denies day-level MUE units "on the current claim"; the policy manual says
-   all units for that date of service (D-18).
-4. The policy manual says MAI 1 denials can also be paid on appeal; the brief marks only
-   MAI 3 (D-28).
+2. The brief's chain example (A denies B, B denies C) is now decided the other way: a
+   denied B cannot deny C (D-16). That can leave loops undecided, so D-29 flags them.
+3. The CMS FAQ denies day-level MUE units "on the current claim"; we follow the policy
+   manual (D-18).
+4. The brief marks only MAI 3 as appealable; we mark MAI 1 and 3, per the manual (D-28).
 5. The brief's modifier list does not say that 24, 25, 27 and 57 belong on E/M lines (D-12).
 6. The file list has no home for schemas or case builders, so `schemas.py`,
    `make_cases.py` and `build_real_cases.py` were added.

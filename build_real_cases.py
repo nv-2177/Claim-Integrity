@@ -17,8 +17,9 @@ import sys
 from datetime import date, timedelta
 from pathlib import Path
 
+from ingest import OPEN_END, read_mue_file, read_ptp_file
+
 SEED = 20261222
-CODE = re.compile(r"^(\d{4}[0-9A-Z]|[A-Z]\d{4})$")
 SOURCES = {"PRA": "practitioner", "OPH": "outpatient", "DME": "dme"}
 PTP_SECTION = "NCCI Policy Manual Ch. I, Section E (modifiers, indicators)"
 MUE_SECTION = "NCCI Policy Manual Ch. I, Section V (MUEs)"
@@ -28,46 +29,15 @@ FIELDS = ["case_id", "set", "title", "decisions", "line_no", "claim_id", "line_i
           "reviewer", "source_file", "row_number", "manual_section"]
 
 
-def parse_ymd(text: str) -> date | None:
-    text = text.strip()
-    if not re.fullmatch(r"\d{8}", text):
-        return None
-    return date(int(text[:4]), int(text[4:6]), int(text[6:]))
+def ymd(value: int) -> date | None:
+    return None if value == OPEN_END else date(value // 10000, value // 100 % 100, value % 100)
 
 
 def read_ptp(path: Path):
-    """Yield (row_number, column_one, column_two, effective, deletion, indicator).
-    Columns per MLN901346: col1, col2, pre-1996 flag, effective, deletion, indicator."""
-    with path.open(encoding="utf-8-sig", errors="replace", newline="") as f:
-        for number, row in enumerate(csv.reader(f, delimiter="\t"), 1):
-            if len(row) < 6 or not (CODE.match(row[0].strip()) and CODE.match(row[1].strip())):
-                continue
-            effective, indicator = parse_ymd(row[3]), row[5].strip()
-            if effective is None or indicator not in ("0", "1", "9"):
-                raise SystemExit(f"{path.name}: unexpected PTP layout at row {number}")
-            yield number, row[0].strip(), row[1].strip(), effective, parse_ymd(row[4]), int(indicator)
-
-
-def read_mue(path: Path):
-    """Yield (row_number, code, value, mai). Columns are found by header name."""
-    with path.open(encoding="utf-8-sig", errors="replace", newline="") as f:
-        columns = None
-        for number, row in enumerate(csv.reader(f), 1):
-            names = [" ".join(c.split()).lower() for c in row]
-            if columns is None:
-                value = [i for i, n in enumerate(names) if "mue value" in n]
-                mai = [i for i, n in enumerate(names) if "adjudication indicator" in n]
-                if value and mai:
-                    columns = (value[0], mai[0])
-                continue
-            if len(row) <= max(columns) or not CODE.match(row[0].strip()):
-                continue
-            v, m = row[columns[0]].strip(), row[columns[1]].strip()[:1]
-            if not v.isdigit() or m not in ("1", "2", "3"):
-                raise SystemExit(f"{path.name}: unexpected MUE layout at row {number}")
-            yield number, row[0].strip(), int(v), int(m)
-        if columns is None:
-            raise SystemExit(f"{path.name}: MUE header row not found")
+    """Yield (row_number, column_one, column_two, effective, deletion, indicator)."""
+    frame, _ = read_ptp_file(path)
+    for row, c1, c2, effective, deletion, indicator in frame.iter_rows():
+        yield row, c1, c2, ymd(effective), ymd(deletion), indicator
 
 
 def quarter_start(quarter: str) -> date:
@@ -89,7 +59,7 @@ def build(root: Path) -> list[dict]:
     for q in quarters:
         for table in SOURCES:
             for path in sorted((root / q / f"mue_{table.lower()}").glob("*.csv")):
-                for number, code, value, mai in read_mue(path):
+                for number, code, value, mai in read_mue_file(path)[0]:
                     if value == 0:
                         zero_limit.add((q, table, code))
                     mue_pool[mai].append((q, table, path, number, code, value, mai))

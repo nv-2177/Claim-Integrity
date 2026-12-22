@@ -1,18 +1,24 @@
 # Progress
 
-## Phase 1: contracts and truth set (built, at gate)
+## Phase 1: contracts and truth set (built; cases NOT approved)
 
-Done: schemas, three made-up quarters, sets A and C, set B builder, decisions D-01..D-28.
-No engine code exists, so no accuracy, speed or reload figure exists yet.
+326 synthetic (A) and 53 adversarial (C) cases. Set B needs CMS files.
 
-Gate needs:
-- [ ] Approval of the decisions in DATA.md
-- [ ] A teammate who will not write the engine reviews cases (`reviewer` column)
-- [ ] PS3.txt
-- [ ] CMS files in NCCI_DATA_DIR, then `python build_real_cases.py` and hand check
+## Phase 2: ingestion and version store (built, at gate)
 
-Open questions: D-03 (DME and PTP), D-13 (one-sided anatomic modifier), D-16 (chains).
+`python ingest.py --sample --activate` loads 15 made-up releases, all counts reconcile.
+A corrupt file is refused. A made-up 2.4M-row PTP table ingested in 1.5 s on the dev
+laptop (ingestion only, not the claim benchmark).
 
-Next: Phase 2 (ingestion and version store).
+Gate still open:
+- [ ] Loads **real** CMS files (none received yet)
 
-Commands: `python make_cases.py`, `python -m pytest -q`
+Due before the Phase 3 gate:
+- [ ] A teammate who will not write the engine reviews the cases (`reviewer` column)
+- [ ] CMS files in NCCI_DATA_DIR, `python ingest.py`, `python build_real_cases.py`, hand check
+
+Also open: PS3.txt; D-29 (loops) and the D-13 LT+RT reading are our assumptions.
+
+Next: Phase 3 (reference engine, then fast engine).
+
+Commands: `python make_cases.py`, `python -m pytest -q`, `python ingest.py --sample --activate`

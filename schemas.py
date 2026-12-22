@@ -30,6 +30,7 @@ class Disposition(str, Enum):
 class EditType(str, Enum):
     PTP = "PTP"
     PTP_BYPASS = "BYPASS"
+    PTP_CYCLE = "CYCLE"
     MUE = "MUE"
     CUSTOM = "CUSTOM"
 

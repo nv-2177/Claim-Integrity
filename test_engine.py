@@ -61,6 +61,17 @@ def test_every_listed_modifier_is_exercised_in_a_bypass():
     assert set(make_cases.LISTED) <= bypassed
 
 
+def test_same_anatomic_modifier_on_both_lines_is_expected_to_deny():
+    """Truth-set coverage for CMS R10878CP; the engines are held to it from Phase 3."""
+    covered = set()
+    for rows in cases("A").values():
+        first, second = rows[0], rows[-1]
+        if (len(rows) == 2 and first["modifiers"] == second["modifiers"] in make_cases.ANATOMIC
+                and second["expected_disposition"] == "DENY" and second["code"] == "Z1004"):
+            covered.add(second["modifiers"])
+    assert covered == set(make_cases.ANATOMIC)
+
+
 def test_expected_edits_point_at_real_rows():
     ptp = {f"PTP-{r['table']}-{r['column_one']}-{r['column_two']}@{r['quarter']}.r{r['release']}" for r in PTP}
     mue = {f"MUE-{r['table']}-{r['code']}@{r['quarter']}.r{r['release']}" for r in MUE}
@@ -79,7 +90,8 @@ def test_disposition_matches_edits():
             assert r["expected_quarantine"] and not r["expected_edits"], r["case_id"]
         else:
             assert not r["expected_quarantine"], r["case_id"]
-            assert (r["expected_disposition"] == "DENY") == bool(denying), r["case_id"]
+            expected = "DENY" if denying else "FLAG" if "CYCLE:" in r["expected_edits"] else "PAY"
+            assert r["expected_disposition"] == expected, r["case_id"]
 
 
 def test_every_decision_cited_by_a_case_is_documented():

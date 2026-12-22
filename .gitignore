@@ -5,3 +5,4 @@ __pycache__/
 *.db
 ncci_data/
 set_b_cases.csv
+.local/

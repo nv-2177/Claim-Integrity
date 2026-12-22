@@ -1,0 +1,247 @@
+"""Versioned table releases, snapshots, activation history and a hash-chained audit log.
+
+Nothing is ever overwritten: a replacement file becomes a new release of its quarter,
+compiled arrays are stored under their content hash, and old snapshots stay loadable.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import tempfile
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+
+GENESIS = "0" * 64
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS releases(
+  quarter TEXT, table_type TEXT, kind TEXT, release INTEGER, content_hash TEXT,
+  rows INTEGER, files TEXT, loaded_at TEXT,
+  PRIMARY KEY(quarter, table_type, kind, release));
+CREATE TABLE IF NOT EXISTS snapshots(snapshot_id TEXT PRIMARY KEY, body TEXT, created_at TEXT);
+CREATE TABLE IF NOT EXISTS active_stack(position INTEGER PRIMARY KEY, snapshot_id TEXT);
+CREATE TABLE IF NOT EXISTS audit(
+  seq INTEGER PRIMARY KEY, at TEXT, actor TEXT, action TEXT, detail TEXT,
+  previous TEXT, hash TEXT);
+"""
+
+
+class StoreError(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class LoadedSnapshot:
+    snapshot_id: str
+    # (quarter, table, kind) -> {"release": int, "columns": {name: read-only array}}
+    tables: dict[tuple[str, str, str], dict]
+
+
+def content_hash(quarter: str, table: str, kind: str, columns: dict[str, np.ndarray]) -> str:
+    digest = hashlib.sha256(f"{quarter}|{table}|{kind}".encode())
+    for name in sorted(columns):
+        array = columns[name]
+        digest.update(f"|{name}|{array.dtype.str}|{len(array)}|".encode())
+        digest.update(array.tobytes())
+    return digest.hexdigest()
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def _chain(previous: str, seq: int, at: str, actor: str, action: str, detail: str) -> str:
+    return hashlib.sha256(json.dumps([previous, seq, at, actor, action, detail]).encode()).hexdigest()
+
+
+class Store:
+    def __init__(self, root: Path):
+        self.root = Path(root)
+        self.compiled = self.root / "compiled"
+        self.compiled.mkdir(parents=True, exist_ok=True)
+        self.path = self.root / "precept.db"
+        db = sqlite3.connect(self.path)
+        try:
+            db.executescript(SCHEMA)
+        finally:
+            db.close()
+
+    @contextmanager
+    def _transaction(self):
+        db = sqlite3.connect(self.path, isolation_level=None, timeout=30)
+        db.row_factory = sqlite3.Row
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            yield db
+            db.execute("COMMIT")
+        except BaseException:
+            if db.in_transaction:
+                db.execute("ROLLBACK")
+            raise
+        finally:
+            db.close()
+
+    # audit ---------------------------------------------------------------
+
+    def _audit(self, db, actor: str, action: str, detail: dict) -> None:
+        last = db.execute("SELECT seq, hash FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
+        seq, previous = (last["seq"] + 1, last["hash"]) if last else (1, GENESIS)
+        at, text = _now(), json.dumps(detail, sort_keys=True)
+        db.execute("INSERT INTO audit VALUES(?,?,?,?,?,?,?)",
+                   (seq, at, actor, action, text, previous,
+                    _chain(previous, seq, at, actor, action, text)))
+
+    def audit_log(self) -> list[dict]:
+        with self._transaction() as db:
+            return [dict(r) for r in db.execute("SELECT * FROM audit ORDER BY seq")]
+
+    def verify_audit(self) -> tuple[bool, int | None, str]:
+        """(intact, first bad sequence number, head hash). Cutting entries off the end is
+        only detectable by comparing the head hash with a copy kept elsewhere."""
+        previous = GENESIS
+        for expected, r in enumerate(self.audit_log(), 1):
+            if (r["seq"] != expected or r["previous"] != previous or r["hash"] != _chain(
+                    previous, r["seq"], r["at"], r["actor"], r["action"], r["detail"])):
+                return False, expected, previous
+            previous = r["hash"]
+        return True, None, previous
+
+    def record_rejection(self, actor: str, name: str, error) -> None:
+        with self._transaction() as db:
+            self._audit(db, actor, "release_rejected", {
+                "release": name, "bad_rows": error.total,
+                "errors": [[e.file, e.row, e.reason] for e in error.errors]})
+
+    # releases ------------------------------------------------------------
+
+    def _write_arrays(self, digest: str, meta: dict, columns: dict[str, np.ndarray]) -> None:
+        final = self.compiled / digest
+        if final.exists():
+            try:
+                self._read_arrays(digest, *self._meta(final))
+                return
+            except (StoreError, OSError, ValueError, KeyError):
+                shutil.rmtree(final)  # damaged copy of the same content: rewrite it
+        staging = Path(tempfile.mkdtemp(dir=self.compiled))
+        for name, array in columns.items():
+            np.save(staging / f"{name}.npy", array, allow_pickle=False)
+        (staging / "meta.json").write_text(json.dumps(meta), encoding="utf-8")
+        os.replace(staging, final)
+
+    def register(self, parsed, actor: str) -> dict:
+        """Add a release. Loading content identical to the latest release is a no-op."""
+        digest = content_hash(parsed.quarter, parsed.table, parsed.kind, parsed.columns)
+        files = [{"file": f.file, "sha256": f.sha256, "data_rows": f.data} for f in parsed.files]
+        meta = {"quarter": parsed.quarter, "table": parsed.table, "kind": parsed.kind,
+                "names": sorted(parsed.columns)}
+        self._write_arrays(digest, meta, parsed.columns)
+        key = (parsed.quarter, parsed.table, parsed.kind)
+        with self._transaction() as db:
+            last = db.execute("SELECT * FROM releases WHERE quarter=? AND table_type=? AND kind=?"
+                              " ORDER BY release DESC LIMIT 1", key).fetchone()
+            if last and last["content_hash"] == digest:
+                return dict(last)
+            record = dict(quarter=key[0], table_type=key[1], kind=key[2],
+                          release=last["release"] + 1 if last else 1, content_hash=digest,
+                          rows=parsed.rows, files=json.dumps(files), loaded_at=_now())
+            db.execute(f"INSERT INTO releases VALUES({','.join('?' * len(record))})",
+                       tuple(record.values()))
+            self._audit(db, actor, "release_registered", {
+                k: record[k] for k in ("quarter", "table_type", "kind", "release", "content_hash", "rows")})
+        return record
+
+    def releases(self) -> list[dict]:
+        with self._transaction() as db:
+            return [dict(r) for r in db.execute(
+                "SELECT * FROM releases ORDER BY quarter, table_type, kind, release")]
+
+    # snapshots -----------------------------------------------------------
+
+    def create_snapshot(self, actor: str, pins: dict[tuple[str, str, str], int] | None = None,
+                        rules: list[tuple[str, int]] | None = None) -> str:
+        """Freeze one release per (quarter, table, kind): the latest, unless pinned."""
+        available = {(r["quarter"], r["table_type"], r["kind"], r["release"]): r["content_hash"]
+                     for r in self.releases()}
+        chosen: dict[tuple, int] = {}
+        for quarter, table, kind, release in available:
+            key = (quarter, table, kind)
+            chosen[key] = max(release, chosen.get(key, 0))
+        for key, release in (pins or {}).items():
+            if (*key, release) not in available:
+                raise StoreError(f"no release {release} for {key}")
+            chosen[key] = release
+        if not chosen:
+            raise StoreError("no releases loaded")
+        body = json.dumps({
+            "releases": [[*k, r, available[(*k, r)]] for k, r in sorted(chosen.items())],
+            "rules": sorted([list(r) for r in rules or []])}, sort_keys=True)
+        snapshot_id = "S-" + hashlib.sha256(body.encode()).hexdigest()[:12]
+        with self._transaction() as db:
+            if db.execute("INSERT OR IGNORE INTO snapshots VALUES(?,?,?)",
+                          (snapshot_id, body, _now())).rowcount:
+                self._audit(db, actor, "snapshot_created", {"snapshot": snapshot_id})
+        return snapshot_id
+
+    @staticmethod
+    def _meta(folder: Path) -> tuple[str, str, str, list[str]]:
+        meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
+        return meta["quarter"], meta["table"], meta["kind"], meta["names"]
+
+    def _read_arrays(self, digest: str, quarter: str, table: str, kind: str, names: list[str]) -> dict:
+        columns = {n: np.load(self.compiled / digest / f"{n}.npy", allow_pickle=False) for n in names}
+        if content_hash(quarter, table, kind, columns) != digest:
+            raise StoreError(f"compiled table {quarter} {table} {kind} does not match its hash")
+        for array in columns.values():
+            array.setflags(write=False)
+        return columns
+
+    def load(self, snapshot_id: str) -> LoadedSnapshot:
+        """Read every table of a snapshot and verify its hash. Raises rather than half-load."""
+        with self._transaction() as db:
+            found = db.execute("SELECT body FROM snapshots WHERE snapshot_id=?", (snapshot_id,)).fetchone()
+        if not found:
+            raise StoreError(f"unknown snapshot {snapshot_id}")
+        tables = {}
+        for quarter, table, kind, release, digest in json.loads(found["body"])["releases"]:
+            try:
+                names = self._meta(self.compiled / digest)[3]
+                columns = self._read_arrays(digest, quarter, table, kind, names)
+            except (OSError, ValueError, KeyError) as error:
+                raise StoreError(f"compiled table {quarter} {table} {kind} is unreadable") from error
+            tables[(quarter, table, kind)] = {"release": release, "columns": columns}
+        return LoadedSnapshot(snapshot_id, tables)
+
+    # activation ----------------------------------------------------------
+
+    def active(self) -> str | None:
+        with self._transaction() as db:
+            top = db.execute("SELECT snapshot_id FROM active_stack ORDER BY position DESC LIMIT 1").fetchone()
+        return top["snapshot_id"] if top else None
+
+    def activate(self, snapshot_id: str, actor: str) -> LoadedSnapshot:
+        """Verify first, then switch: a snapshot that cannot load leaves the active one."""
+        loaded = self.load(snapshot_id)
+        with self._transaction() as db:
+            db.execute("INSERT INTO active_stack(snapshot_id) VALUES(?)", (snapshot_id,))
+            self._audit(db, actor, "snapshot_activated", {"snapshot": snapshot_id})
+        return loaded
+
+    def rollback(self, actor: str) -> LoadedSnapshot:
+        """Return to the snapshot that was active before the current one."""
+        with self._transaction() as db:
+            top = db.execute("SELECT * FROM active_stack ORDER BY position DESC LIMIT 2").fetchall()
+        if len(top) < 2:
+            raise StoreError("nothing to roll back to")
+        current, previous = top
+        loaded = self.load(previous["snapshot_id"])
+        with self._transaction() as db:
+            db.execute("DELETE FROM active_stack WHERE position=?", (current["position"],))
+            self._audit(db, actor, "snapshot_rolled_back",
+                        {"from": current["snapshot_id"], "to": previous["snapshot_id"]})
+        return loaded
