@@ -1,12 +1,23 @@
-"""Ingestion, releases, snapshots, rollback and audit. Hot-reload proof arrives in Phase 5."""
+"""Ingestion, releases, snapshots, stream processing and hot reload.
+
+Set PRECEPT_FULL=1 to run the reload proof at full size (1,000,000 lines, large tables)."""
 import json
+import os
 import sqlite3
 from pathlib import Path
 
 import numpy as np
+import polars as pl
 import pytest
+from fastapi.testclient import TestClient
 
+import app
+import bench
+import check
+import claims
 import ingest
+import stream
+from engine import Engine
 from store import Store, StoreError
 
 HERE = Path(__file__).parent
@@ -261,3 +272,174 @@ def test_command_line(tmp_path, sample, capsys):
     assert ingest.main([str(empty), "--store", str(tmp_path / "c")]) == 1
     with pytest.raises(SystemExit):
         ingest.main([str(sample), "--store", str(HERE / "inside")])
+
+
+# Phases 4 and 5: the stream -----------------------------------------------------
+
+def line(code, beneficiary="B1", units="1", claim="C1", line_id="1", dos="2026-11-05", mods=""):
+    return dict(claim_id=claim, line_id=line_id, beneficiary=beneficiary, provider="P1", dos=dos,
+                source="practitioner", code=code, modifiers=mods, units=units)
+
+
+def frame(rows, start=1):
+    return check.as_frame(rows).with_columns(sequence_id=pl.col("sequence_id") + start - 1)
+
+
+@pytest.fixture
+def engine_and_store(loaded):
+    store, _ = loaded
+    store.activate(store.create_snapshot("tester"), "tester")
+    return Engine(store.load(store.active())), store
+
+
+def test_late_line_emits_a_superseding_adjustment(engine_and_store):
+    engine, _ = engine_and_store
+    processor = stream.Processor()
+    first, _ = processor.submit(engine, frame([line("Z1002"), line("Z1002", "B2")]))
+    assert first["disposition"].to_list() == ["PAY", "PAY"]
+    results, edits = processor.submit(engine, frame([line("Z1001")], start=3))
+    assert results.select("sequence_id", "disposition", "version", "supersedes").rows() == [
+        (1, "DENY", 2, 1), (3, "PAY", 1, None)]
+    assert edits.select("sequence_id", "kind", "version").rows() == [(1, "PTP", 2)]
+    again, _ = processor.submit(engine, frame([line("Z8888")], start=4))
+    assert again["sequence_id"].to_list() == [4]  # an unchanged earlier line is not re-issued
+
+
+def test_partition_keeps_groups_whole_and_matches_one_pass(engine_and_store):
+    engine, _ = engine_and_store
+    rows = [line(c, f"B{n}", line_id=str(n)) for n in range(200) for c in ("Z1001", "Z1002")]
+    rows += [line("Z8888", "BIG", line_id=str(n)) for n in range(400)] + [line(" z1002", "BIG", dos="20261105")]
+    lines = frame(rows)
+    parts = stream.partition(lines, 9)
+    seen = [set(stream.group_keys(p).select(stream.KEY).rows()) for p in parts]
+    assert len(parts) == 9 and sum(map(len, seen)) == len(set().union(*seen))
+    together = stream.decide(engine, lines)[0].sort("sequence_id")["disposition"]
+    apart = pl.concat([stream.decide(engine, p)[0] for p in parts]).sort("sequence_id")["disposition"]
+    assert together.equals(apart)
+
+
+def test_job_resumes_without_repeating_committed_batches(tmp_path, engine_and_store):
+    engine, store = engine_and_store
+    lines = frame([line("Z1002", f"B{n}", line_id=str(n)) for n in range(50)])
+    out = tmp_path / "out"
+    assert stream.run_job(engine, lines, out, 5) == {"processed": 5, "already_committed": 0}
+    (out / "results-00002.parquet").unlink()  # as if killed before the commit marker
+    assert stream.run_job(engine, lines, out, 5) == {"processed": 1, "already_committed": 4}
+    report = stream.reconcile(lines, stream.read_output(out))
+    assert (report["lost"], report["duplicated"], report["processed"]) == (0, 0, 50)
+    lines.write_parquet(tmp_path / "in.parquet")
+    args = [str(tmp_path / "in.parquet"), str(tmp_path / "out2"), "--store", str(store.root), "--batches", "3"]
+    assert stream.main(args) == 0 and stream.read_output(tmp_path / "out2").height == 50
+
+
+def test_reconcile_counts_per_id_not_sets():
+    lines = frame([line("Z1002"), line("Z1002")])  # two identical source lines
+    results = pl.DataFrame({"sequence_id": [1, 1], "claim_id": ["C1", "C1"], "line_id": ["1", "1"],
+                            "disposition": ["PAY", "PAY"], "version": [1, 1]})
+    report = stream.reconcile(lines, results)
+    assert (report["lost"], report["duplicated"], report["duplicate_source_lines"]) == (1, 1, 1)
+
+
+def test_reload_rollback_and_refused_reload(tmp_path, sample, engine_and_store):
+    _, store = engine_and_store
+    live = stream.Live(store)
+    before = live.engine
+    target = sample / "2026Q4" / "mue_pra" / "sample.csv"
+    original = target.read_text()
+    target.write_text(original.replace("Z4001,2,1", "Z4001,9,1"))
+    claim = frame([line("Z4001", units="3")])
+    new = live.reload(sample)
+    assert new != before.snapshot_id == stream.decide(before, claim)[0]["snapshot_id"][0]
+    assert stream.decide(before, claim)[0]["disposition"][0] == "DENY"  # pinned engine unchanged
+    assert stream.decide(live.engine, claim)[0]["disposition"][0] == "PAY"
+    target.write_text("damaged")
+    with pytest.raises(stream.ReloadError, match="REFUSED"):
+        live.reload(sample)
+    assert live.engine.snapshot_id == new == store.active()
+    assert live.rollback() == before.snapshot_id == live.engine.snapshot_id
+    assert stream.decide(live.engine, claim)[0]["disposition"][0] == "DENY"
+
+
+def test_disagreeing_sample_cases_block_the_swap(tmp_path, engine_and_store, monkeypatch):
+    _, store = engine_and_store
+    live = stream.Live(store)
+    before = live.engine.snapshot_id
+    other = store.create_snapshot("tester", pins={("2026Q4", "PRA", "mue"): 1}, rules=[("R", 1)])
+    monkeypatch.setattr(Engine, "_solve", staticmethod(lambda n, k, l, over: np.zeros(n, np.int8)))
+    with pytest.raises(stream.ReloadError, match="disagree"):
+        live.switch(other, "tester")
+    assert live.engine.snapshot_id == before == store.active()
+
+
+def test_api(tmp_path, sample, engine_and_store):
+    _, store = engine_and_store
+    client = TestClient(app.create_app(str(store.root), str(tmp_path / "incoming")))
+    assert client.get("/health").json()["status"] == "ok"
+    sent = client.post("/claims/stream", json={"lines": [line("Z1002"), line("bad")]}).json()["results"]
+    assert [r["disposition"] for r in sent] == ["PAY", "QUARANTINE"] and sent[1]["reason"]
+    late = client.post("/claims/stream", json={"lines": [line("Z1001")]}).json()
+    assert late["adjustments"][0]["sequence_id"] == 1
+    shown = client.get("/results/1").json()
+    assert shown["current"]["disposition"] == "DENY" and "Z1001" in shown["current"]["edits"][0]["reason"]
+    assert shown["superseded"][0]["disposition"] == "PAY"
+    assert client.get("/results/99").status_code == 404
+    assert client.post("/claims/stream", json={"lines": []}).status_code == 422
+    assert client.post("/releases", json={"folder": "../x"}).status_code == 422
+    assert client.post("/releases", json={"folder": "missing"}).status_code == 404
+    folder = tmp_path / "incoming" / "q"
+    ingest.export_sample(HERE, folder)
+    (folder / "2026Q4" / "mue_pra" / "sample.csv").write_text("damaged")
+    assert client.post("/releases", json={"folder": "q"}).status_code == 409
+    ingest.export_sample(HERE, folder)
+    start = store.active()
+    assert client.post("/releases", json={"folder": "q"}).status_code == 200
+    assert client.post(f"/snapshots/{start}/activate").json() == {"active_snapshot": start}
+    assert client.post("/snapshots/rollback").status_code == 200
+    assert client.post("/snapshots/S-none/activate").status_code == 409
+
+
+def test_synpuf_reshape_and_date_mapping(tmp_path):
+    """Made-up file with the codebook's column names; real files have not been seen."""
+    path = tmp_path / "carrier.csv"
+    path.write_text("DESYNPUF_ID,CLM_ID,CLM_FROM_DT,PRF_PHYSN_NPI_1,PRF_PHYSN_NPI_2,HCPCS_CD_1,HCPCS_CD_2\n"
+                    "B1,C1,20080101,N1,N2,Z1001,Z1002\nB2,C2,20080501,N3,,Z1003,\nB3,C3,,N4,,Z1004,\n")
+    out = claims.load_synpuf(path, "practitioner", ["2026Q4", "2027Q1"])
+    assert out.height == 4 and out["provider"].to_list() == ["N1", "N2", "N3", "N4"]
+    assert out["dos"].to_list() == ["20261001", "20261001", "20270131", ""]
+    assert set(out["synthetic_fields"]) == {"dos,modifiers,units"}
+    assert out.equals(claims.load_synpuf(path, "practitioner", ["2026Q4", "2027Q1"]))  # seeded
+    assert claims.shift_date("20100101", ["2026Q4"]) == "20261001" and claims.shift_date("x", ["2026Q4"]) == "x"
+    path.write_text("A\n1\n")
+    with pytest.raises(ValueError):
+        claims.load_synpuf(path, "outpatient", ["2026Q4"])
+
+
+def test_synpuf_command_line(tmp_path, monkeypatch):
+    path = tmp_path / "c.csv"
+    path.write_text("DESYNPUF_ID,CLM_ID,CLM_FROM_DT,PRVDR_NUM,PRF_PHYSN_NPI_1,HCPCS_CD_1\nB,C,20090101,H,N,Z1001\n")
+    monkeypatch.setattr("sys.argv", ["claims", str(path), str(path), str(tmp_path / "o.parquet"), "--quarters", "2027Q1"])
+    claims.main()
+    assert pl.read_parquet(tmp_path / "o.parquet")["sequence_id"].to_list() == [1, 2]
+    base = claims.load_synpuf(path, "outpatient", ["2027Q1"])
+    with_dme = claims.add_dme(pl.concat([base] * 100))
+    dme = with_dme.filter(pl.col("source") == "dme")
+    assert dme.height == 2 and set(dme["synthetic_fields"]) == {"all"}
+
+
+def test_synthetic_stream_is_seeded_and_labelled():
+    args = (5_000, ["2026Q4"], ["Z0001", "Z0002", "Z0003"], [("Z0001", "Z0002")], [("Z0003", 2)])
+    a = claims.synthetic_stream(*args)
+    assert a.height == 5_000 and a.equals(claims.synthetic_stream(*args))
+    assert set(a["scenario"]) == {"natural", "injected_ptp", "injected_mue"}
+
+
+def test_reload_proof_and_worker_restart(tmp_path):
+    """20 reloads during one run, a corrupt file, then a killed and restarted worker."""
+    full = os.environ.get("PRECEPT_FULL") == "1"
+    size = {} if full else dict(lines=20_000, ptp_rows=20_000, batch_lines=200, interval=0.4)
+    report = bench.reload_proof(tmp_path, **size)
+    assert bench.reload_passed(report, 20), report
+    assert report["duplicate_source_lines"] >= 20 and report["snapshots_used_by_batches"] > 10
+    restarted = bench.kill_and_restart(tmp_path, lines=200_000 if full else 4_000, batches=40)
+    assert restarted["lost"] == restarted["duplicated"] == restarted["unaccounted"] == 0
+    assert restarted["committed_before_kill"] and restarted["batches_redone_after_restart"]

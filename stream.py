@@ -1,0 +1,269 @@
+"""Batch processing of the claim stream.
+
+A batch never splits a same-day group when made by `partition`. Lines that arrive later
+for an already decided group cause the whole group to be decided again; changed lines get
+a new version that supersedes the old one. Nothing is overwritten.
+
+Each batch is written as two Parquet files; the results file is renamed into place last
+and is the commit marker, so a restarted job skips finished batches and redoes the rest.
+
+Usage: python stream.py <input.parquet> <out_dir> --store DIR [--batches N] [--pause-ms N]
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import polars as pl
+
+import ingest
+import reference
+from engine import COLUMNS, Engine
+from schemas import ClaimLine
+from store import LoadedSnapshot, Store, StoreError
+
+KEY = ["k_source", "k_beneficiary", "k_provider", "k_day"]
+
+
+def group_keys(frame: pl.DataFrame) -> pl.DataFrame:
+    """The same-day group of each line, normalised the way the engine groups."""
+    strip = lambda c: pl.col(c).fill_null("").str.strip_chars()
+    return frame.with_columns(
+        k_source=strip("source").str.to_lowercase(), k_beneficiary=strip("beneficiary"),
+        k_provider=strip("provider"), k_day=strip("dos").str.replace_all("-", ""))
+
+
+def partition(frame: pl.DataFrame, batches: int) -> list[pl.DataFrame]:
+    """Split into about `batches` parts without splitting a group. Deterministic."""
+    keyed = group_keys(frame).with_columns(
+        part=(pl.struct(KEY).rank("dense") - 1) % max(batches, 1))
+    return [p.drop(*KEY, "part") for p in keyed.partition_by("part", maintain_order=True)]
+
+
+def _signature(results: pl.DataFrame, edits: pl.DataFrame) -> pl.DataFrame:
+    fired = (edits.sort("kind", "rule_id", "quarter", "release")
+             .group_by("sequence_id", maintain_order=True)
+             .agg(edits=pl.concat_str(["kind", "rule_id", "quarter", "release"], separator="|").str.join(";")))
+    return (results.join(fired, on="sequence_id", how="left")
+            .select("sequence_id", "disposition", pl.col("edits").fill_null("")))
+
+
+def decide(engine: Engine, lines: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
+    outcome = engine.run(lines)
+    results = (outcome.results.join(lines.select("sequence_id", "claim_id", "line_id"),
+                                    on="sequence_id", how="left", maintain_order="left")
+               .with_columns(snapshot_id=pl.lit(outcome.snapshot_id), version=pl.lit(1, pl.Int32),
+                             supersedes=pl.lit(None, pl.Int32)))
+    return results, outcome.edits.with_columns(version=pl.lit(1, pl.Int32))
+
+
+class Processor:
+    """Keeps enough history to adjust earlier decisions when late lines arrive."""
+
+    def __init__(self):
+        self.history: pl.DataFrame | None = None
+        self.latest: dict[int, tuple[int, str, str]] = {}  # sequence_id -> version, disposition, edits
+
+    def submit(self, engine: Engine, batch: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
+        """Decide the batch; returns new results and adjustments of earlier ones."""
+        lines = group_keys(batch.select("sequence_id", *COLUMNS))
+        if self.history is not None:
+            late = self.history.join(lines.select(KEY).unique(), on=KEY, how="semi")
+            together = pl.concat([late, lines])
+        else:
+            together = lines
+        results, edits = decide(engine, together.drop(KEY))
+        signature = {r[0]: (r[1], r[2]) for r in _signature(results, edits).iter_rows()}
+        versions = {}
+        for seq, (disposition, fired) in signature.items():
+            old = self.latest.get(seq)
+            if old is None:
+                versions[seq] = (1, None)
+            elif (old[1], old[2]) != (disposition, fired):
+                versions[seq] = (old[0] + 1, old[0])
+            else:
+                continue
+            self.latest[seq] = (versions[seq][0], disposition, fired)
+        self.history = lines if self.history is None else pl.concat([self.history, lines])
+        picked = pl.DataFrame(
+            {"sequence_id": list(versions), "version": [v for v, _ in versions.values()],
+             "supersedes": [s for _, s in versions.values()]},
+            schema={"sequence_id": pl.Int64, "version": pl.Int32, "supersedes": pl.Int32})
+        results = results.drop("version", "supersedes").join(picked, on="sequence_id")
+        edits = edits.drop("version").join(picked.select("sequence_id", "version"), on="sequence_id")
+        return results.sort("sequence_id"), edits.sort("sequence_id", "kind", "rule_id")
+
+
+def write_batch(out: Path, number: int, results: pl.DataFrame, edits: pl.DataFrame) -> None:
+    for name, frame in (("edits", edits), ("results", results)):
+        temporary = out / f"{name}-{number:05d}.tmp"
+        frame.write_parquet(temporary)
+        os.replace(temporary, out / f"{name}-{number:05d}.parquet")
+
+
+def run_job(engine: Engine, frame: pl.DataFrame, out: Path, batches: int, pause: float = 0) -> dict:
+    """Process a whole file of lines, skipping batches already committed."""
+    out.mkdir(parents=True, exist_ok=True)
+    done = skipped = 0
+    for number, batch in enumerate(partition(frame, batches)):
+        if (out / f"results-{number:05d}.parquet").exists():
+            skipped += 1
+            continue
+        write_batch(out, number, *decide(engine, batch))
+        done += 1
+        time.sleep(pause)
+    return {"processed": done, "already_committed": skipped}
+
+
+def read_output(out: Path, name: str = "results") -> pl.DataFrame:
+    return pl.read_parquet(sorted(Path(out).glob(f"{name}-*.parquet")))
+
+
+def reconcile(frame: pl.DataFrame, results: pl.DataFrame) -> dict:
+    """Compare counts per ID (not sets): each input line has exactly one first decision."""
+    first = results.filter(pl.col("version") == 1)
+    counts = frame.select("sequence_id").join(
+        first.group_by("sequence_id").len(), on="sequence_id", how="left").with_columns(pl.col("len").fill_null(0))
+    source = ["claim_id", "line_id"]
+    by_source = frame.group_by(source).len("in").join(
+        first.group_by(source).len("out"), on=source, how="full", coalesce=True, nulls_equal=True)
+    by_source = by_source.with_columns(pl.col("in").fill_null(0), pl.col("out").fill_null(0))
+    return {
+        "input_lines": frame.height,
+        "lost": counts.filter(pl.col("len") == 0).height,
+        "duplicated": counts.filter(pl.col("len") > 1).height,
+        "unaccounted": first.join(frame, on="sequence_id", how="anti").height,
+        "source_line_mismatches": by_source.filter(pl.col("in") != pl.col("out")).height,
+        "duplicate_source_lines": frame.height - frame.select(source).n_unique(),
+        "processed": first.filter(pl.col("disposition") != "QUARANTINE").height,
+        "quarantined": first.filter(pl.col("disposition") == "QUARANTINE").height,
+        "adjustments": results.height - first.height,
+    }
+
+
+# hot reload ------------------------------------------------------------------
+
+class ReloadError(Exception):
+    pass
+
+
+def subset(snapshot, lines: pl.DataFrame) -> LoadedSnapshot:
+    """The table rows involving the codes in these lines, so the reference engine can check them."""
+    wanted = np.array(sorted({ingest.encode(c) for c in lines["code"].to_list()
+                              if len(c) == 5 and c.isalnum()}), np.int64)
+    tables = {}
+    for key, entry in snapshot.tables.items():
+        c = entry["columns"]
+        keep = (np.isin(c["code"], wanted) if "code" in c else
+                np.isin(c["key"] // ingest.CODE_BASE, wanted) & np.isin(c["key"] % ingest.CODE_BASE, wanted))
+        tables[key] = {"release": entry["release"], "columns": {n: a[keep] for n, a in c.items()}}
+    return LoadedSnapshot(snapshot.snapshot_id, tables)
+
+
+def canary(snapshot, engine: Engine, rows: int = 20) -> int:
+    """Sample cases built from the new tables: the fast and reference engines must agree."""
+    lines = []
+    sources = {"PRA": "practitioner", "OPH": "outpatient", "DME": "dme"}
+    for (quarter, table, kind), entry in sorted(snapshot.tables.items()):
+        c = entry["columns"]
+        dos = f"{quarter[:4]}-{3 * int(quarter[5]) - 1:02d}-15"
+        step = max(len(c["code" if kind == "mue" else "key"]) // rows, 1)
+        groups = ([[int(v)] for v in c["code"][::step][:rows]] if kind == "mue" else
+                  [list(divmod(int(k), ingest.CODE_BASE)) for k in c["key"][::step][:rows]])
+        for n, codes in enumerate(groups):
+            for i, code in enumerate(codes):
+                lines.append((f"{quarter}{table}{kind}{n}", str(i), f"B{n}-{kind}", "P", dos, sources[table],
+                              np.base_repr(code, 36).zfill(5), "", "3"))
+    frame = pl.DataFrame(lines, schema={c: pl.String for c in COLUMNS}, orient="row").with_columns(
+        sequence_id=pl.int_range(1, len(lines) + 1, dtype=pl.Int64))
+    outcome = engine.run(frame)
+    expected = reference.evaluate(subset(snapshot, frame), [
+        ClaimLine(*line[:7], (), line[8], n) for n, line in enumerate(lines, 1)])
+    got = dict(outcome.results.select("sequence_id", "disposition").iter_rows())
+    fired: dict[int, set] = {}
+    for seq, kind, rule in outcome.edits.select("sequence_id", "kind", "rule_id").iter_rows():
+        fired.setdefault(seq, set()).add((kind, rule))
+    for r in expected:
+        if got[r.sequence_id] != r.disposition.value or fired.get(r.sequence_id, set()) != {
+                (e.edit_type.value, e.rule_id) for e in r.edits}:
+            raise ReloadError("sample cases disagree with the reference engine")
+    return len(expected)
+
+
+class Live:
+    """The engine in service. A batch reads `engine` once and keeps it to the end, so a
+    swap (one reference assignment) never changes tables under a running batch."""
+
+    def __init__(self, store: Store):
+        self.store = store
+        self._cache: dict = {}
+        self._writer = threading.Lock()
+        active = store.active()
+        if active is None:
+            raise StoreError("no active snapshot")
+        self.engine = Engine(store.load(active), self._cache)
+        self._previous = self.engine
+
+    def _build(self, snapshot) -> Engine:
+        return Engine(snapshot, self._cache)
+
+    def _swap(self, engine: Engine) -> None:
+        self._previous, self.engine = self.engine, engine
+        keep = {id(i) for e in (self.engine, self._previous) for i in e.ptp.values()}
+        for mark in [m for m, index in self._cache.items() if id(index) not in keep]:
+            del self._cache[mark]
+
+    def switch(self, snapshot_id: str, actor: str) -> str:
+        """Verify hashes and sample cases first; only then activate and swap."""
+        with self._writer:
+            snapshot = self.store.load(snapshot_id)
+            engine = self._build(snapshot)
+            canary(snapshot, engine)
+            self.store.activate(snapshot_id, actor)
+            self._swap(engine)
+        return snapshot_id
+
+    def reload(self, folder: Path, actor: str = "reload") -> str:
+        """Compile the folder's releases in a separate process, then switch to them."""
+        command = [sys.executable, str(Path(__file__).with_name("ingest.py")), str(folder),
+                   "--store", str(self.store.root)]
+        done = subprocess.run(command, capture_output=True, text=True)
+        if done.returncode:
+            refused = [l for l in done.stdout.splitlines() if l.startswith("REFUSED")]
+            raise ReloadError("; ".join(refused) or "ingestion failed")
+        return self.switch(self.store.create_snapshot(actor), actor)
+
+    def rollback(self, actor: str = "reload") -> str:
+        with self._writer:
+            previous = self.store.rollback(actor)
+            engine = (self._previous if self._previous.snapshot_id == previous.snapshot_id
+                      else self._build(previous))
+            self._swap(engine)
+        return previous.snapshot_id
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("input")
+    parser.add_argument("out")
+    parser.add_argument("--store", required=True)
+    parser.add_argument("--batches", type=int, default=10)
+    parser.add_argument("--pause-ms", type=int, default=0)
+    args = parser.parse_args(argv)
+    store = Store(Path(args.store))
+    snapshot = store.active()
+    if snapshot is None:
+        parser.error("no active snapshot")
+    frame = pl.read_parquet(args.input)
+    print(run_job(Engine(store.load(snapshot)), frame, Path(args.out), args.batches, args.pause_ms / 1000))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

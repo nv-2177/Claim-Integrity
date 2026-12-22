@@ -15,12 +15,12 @@ against the official statement. Status: done, part, todo.
 | Reference engine | reference.py | test_engine.py | done |
 | Vectorised PTP and MUE engine | engine.py | test_engine.py | done |
 | Precision and recall by set, type, indicator | check.py | test_gold_precision_and_recall | part: set B not run, cases unapproved |
-| Claim stream from DE-SynPUF | claims.py | | todo (P4) |
-| Late lines produce versioned adjustments | engine.py, store.py | | todo (P4) |
-| 1,000,000 lines under 60 s (target 20 s) | bench.py | | todo (P4) |
-| Hot reload, 0 lost or duplicated, pause < 100 ms | store.py, app.py | test_reload.py | todo (P5) |
+| Claim stream from DE-SynPUF | claims.py | test_reload.py | part: files not received |
+| Late lines produce versioned adjustments | stream.py | test_late_line_emits_a_superseding_adjustment | part: history is held in memory, lost on restart |
+| 1,000,000 lines under 60 s (target 20 s) | bench.py, bench_results.json | run `python bench.py` | part: 12.1 s worst on made-up data |
+| Hot reload, 0 lost or duplicated, pause < 100 ms | stream.py, store.py, app.py | test_reload_proof_and_worker_restart | done on made-up data |
 | Rule studio: draft, version, conflicts, simulate, approve | rules.py, assistant.py | test_rules.py | todo (P6) |
-| API endpoints (POST /releases and activate wrap ingest.py and store.py) | app.py | | todo (P5-P6) |
+| API: claims, results, releases, activate, rollback, health | app.py | test_api | part: rule and evidence endpoints in P6-P7; no authentication |
 | UI screens | index.html, app.js, style.css | | todo (P7) |
 | Advisory insights (optional) | insights.py | | todo (P7) |
 | Release checks, coverage 90%+, Docker, docs | check.py, Dockerfile, README.md, AI_USE.md | | todo (P8) |
@@ -35,4 +35,4 @@ against the official statement. Status: done, part, todo.
 4. The brief marks only MAI 3 as appealable; we mark MAI 1 and 3, per the manual (D-28).
 5. The brief's modifier list does not say that 24, 25, 27 and 57 belong on E/M lines (D-12).
 6. The file list has no home for schemas or case builders, so `schemas.py`,
-   `make_cases.py` and `build_real_cases.py` were added.
+   `make_cases.py`, `build_real_cases.py` and `stream.py` were added.

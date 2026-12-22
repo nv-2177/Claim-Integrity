@@ -1,0 +1,78 @@
+{
+ "lines": 1000000,
+ "dataset_sha256": "25879a49942f504bbc9a5ff86cbf79329847b9a38adf8ac1aae8c656909ca466",
+ "batches": 10,
+ "snapshots_loaded": [
+  "S-f7aa9138b85c",
+  "S-b17706e792ab"
+ ],
+ "tables": {
+  "2026Q4 DME mue": 9000,
+  "2026Q4 OPH mue": 9000,
+  "2026Q4 OPH ptp": 2400000,
+  "2026Q4 PRA mue": 9000,
+  "2026Q4 PRA ptp": 2400000,
+  "2027Q1 DME mue": 9000,
+  "2027Q1 OPH mue": 9000,
+  "2027Q1 OPH ptp": 2400000,
+  "2027Q1 PRA mue": 9000,
+  "2027Q1 PRA ptp": 2400000
+ },
+ "machine": {
+  "platform": "Windows-10-10.0.26300-SP0",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "physical_cores": 12,
+  "logical_cores": 16,
+  "ram_gb": 15.7,
+  "python": "3.11.9",
+  "polars": "2.2.0",
+  "numpy": "2.4.6"
+ },
+ "cold": {
+  "load_s": {
+   "median": 0.823,
+   "worst": 1.082
+  },
+  "matching_s": {
+   "median": 7.361,
+   "worst": 8.71
+  },
+  "end_to_end_s": {
+   "median": 8.717,
+   "worst": 10.017
+  }
+ },
+ "warm": {
+  "matching_s": {
+   "median": 11.083,
+   "worst": 11.203
+  },
+  "end_to_end_s": {
+   "median": 11.829,
+   "worst": 12.115
+  }
+ },
+ "peak_memory_mb": 1781,
+ "edit_rates": {
+  "injected_mue": {
+   "lines": 2835,
+   "denied": 1813,
+   "denial_rate": 0.6395
+  },
+  "injected_ptp": {
+   "lines": 4314,
+   "denied": 850,
+   "denial_rate": 0.197
+  },
+  "natural": {
+   "lines": 992851,
+   "denied": 77298,
+   "denial_rate": 0.0779
+  }
+ },
+ "accuracy_on_benchmarked_path": {
+  "lines_checked": 12049,
+  "disagreements": 0
+ },
+ "custom_rules": "not built yet"
+}

@@ -214,7 +214,7 @@ class Store:
                 columns = self._read_arrays(digest, quarter, table, kind, names)
             except (OSError, ValueError, KeyError) as error:
                 raise StoreError(f"compiled table {quarter} {table} {kind} is unreadable") from error
-            tables[(quarter, table, kind)] = {"release": release, "columns": columns}
+            tables[(quarter, table, kind)] = {"release": release, "hash": digest, "columns": columns}
         return LoadedSnapshot(snapshot_id, tables)
 
     # activation ----------------------------------------------------------

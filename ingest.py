@@ -178,15 +178,26 @@ def read_mue_file(path: Path) -> tuple[list[tuple[int, str, int, int]], FileCoun
 
 
 def loop_codes(column_one: np.ndarray, column_two: np.ndarray) -> int:
-    """Codes left after repeatedly removing edges that cannot be on a loop (DATA.md D-29).
+    """Codes left after removing, edge by edge, those that cannot be on a loop (DATA.md D-29).
     Includes codes on paths between loops, so it is an upper bound."""
-    a, b = column_one, column_two
-    while len(a):
-        keep = np.isin(a, b) & np.isin(b, a)
-        if keep.all():
-            break
-        a, b = a[keep], b[keep]
-    return len(np.unique(a))
+    codes, index = np.unique(np.concatenate([column_one, column_two]), return_inverse=True)
+    n = len(codes)
+    one, two = index[:len(column_one)], index[len(column_one):]
+    alive = np.ones(n, bool)
+    for source, target in ((one, two), (two, one)):
+        keep = alive[source] & alive[target]
+        order = np.argsort(source[keep], kind="stable")
+        source, target = source[keep][order], target[keep][order]
+        start = np.concatenate([[0], np.cumsum(np.bincount(source, minlength=n))])
+        incoming = np.bincount(target, minlength=n)
+        free = np.flatnonzero(alive & (incoming == 0)).tolist()
+        while free:
+            node = free.pop()
+            alive[node] = False
+            after = target[start[node]:start[node + 1]]
+            np.subtract.at(incoming, after, 1)
+            free.extend(np.unique(after[incoming[after] == 0]).tolist())
+    return int(alive.sum())
 
 
 def parse_ptp(quarter: str, table: str, paths: list[Path]) -> Parsed:

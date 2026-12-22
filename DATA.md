@@ -66,6 +66,17 @@ before the Phase 3 gate.
 - The audit log is hash-chained. Removing entries from the end is only detectable by
   keeping a copy of the head hash elsewhere.
 
+## Claim stream and reload (Phases 4 and 5, all OUR-ASSUMPTION)
+
+| ID | Decision |
+|----|----------|
+| D-30 | DE-SynPUF dates: the quarter rotates through the loaded quarters (by quarters since 2008 Q1); the day within the quarter is kept, capped at its end. |
+| D-31 | DE-SynPUF modifiers and units are generated with seed 20261222 and listed in `synthetic_fields` with the date. Provider is `PRF_PHYSN_NPI_n` (carrier, per line) or `PRVDR_NUM` (outpatient). **Column names follow the codebook and are unverified against real files.** |
+| D-32 | 2% of DE-SynPUF lines are copied as synthetic DME lines. |
+| D-33 | The benchmark stream is entirely made up. 2% of same-day groups get a labelled injected PTP or MUE scenario taken from the 2027 Q1 practitioner tables; not all fire, because the group may be another quarter or source. Natural and injected rates are reported separately. |
+| D-34 | A late line makes its whole same-day group be decided again with the snapshot then in service. Lines whose outcome changes get a new version superseding the old. |
+| D-35 | Reload: compile in a separate process, verify array hashes, require both engines to agree on sample cases from the new tables, then swap one reference. A batch keeps the engine it started with. A refused file changes nothing. |
+
 ## Data handling
 
 - Real CMS tables and set B live in `NCCI_DATA_DIR`, outside this repository.
@@ -78,7 +89,7 @@ before the Phase 3 gate.
 - The official problem statement (PS3.txt) has not been seen.
 - Real CMS file layouts: `build_real_cases.py` follows the column order in TOOLS and MUE
   header names, and has only been run on made-up files.
-- DE-SynPUF cleaning, date mapping and synthetic fields: documented when built (Phase 4).
+- DE-SynPUF loading has only run on made-up files; no edit scenarios are injected into it yet.
 
 ## Table and case formats
 
