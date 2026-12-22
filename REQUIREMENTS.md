@@ -1,0 +1,39 @@
+# Requirements
+
+Source: the project brief. **PS3.txt has not been received**, so nothing here is checked
+against the official statement. Status: done, part, todo.
+
+| Requirement | File | Test | Status |
+|---|---|---|---|
+| Typed schemas | schemas.py | test_engine.py | done |
+| Decision log with sources | DATA.md | test_every_decision_cited_by_a_case_is_documented | part: awaiting approval |
+| Set A, 200+ synthetic cases | make_cases.py, gold_cases.csv | test_set_sizes | part: awaiting human review |
+| Set B, 40+ real-row cases | build_real_cases.py | test_set_b_builder_on_made_up_files | part: needs CMS files |
+| Set C, 50+ adversarial cases | make_cases.py, gold_cases.csv | test_set_sizes | part: awaiting human review |
+| Strict ingestion, whole-file refusal | ingest.py | | todo (P2) |
+| Version store, releases, hash-chained audit | store.py | | todo (P2) |
+| Reference engine | reference.py | | todo (P3) |
+| Vectorised PTP and MUE engine | engine.py | | todo (P3) |
+| Precision and recall by set, type, indicator | engine.py, check.py | | todo (P3) |
+| Claim stream from DE-SynPUF | claims.py | | todo (P4) |
+| Late lines produce versioned adjustments | engine.py, store.py | | todo (P4) |
+| 1,000,000 lines under 60 s (target 20 s) | bench.py | | todo (P4) |
+| Hot reload, 0 lost or duplicated, pause < 100 ms | store.py, app.py | test_reload.py | todo (P5) |
+| Rule studio: draft, version, conflicts, simulate, approve | rules.py, assistant.py | test_rules.py | todo (P6) |
+| API endpoints | app.py | | todo (P2-P6) |
+| UI screens | index.html, app.js, style.css | | todo (P7) |
+| Advisory insights (optional) | insights.py | | todo (P7) |
+| Release checks, coverage 90%+, Docker, docs | check.py, Dockerfile, README.md, AI_USE.md | | todo (P8) |
+
+## Gaps and contradictions found in the brief
+
+1. PS3.txt is not in the folder.
+2. CMS Medicaid guidance applies a PTP edit only when Column One is payable; the brief
+   evaluates billed lines independently (D-16).
+3. The CMS FAQ denies day-level MUE units "on the current claim"; the policy manual says
+   all units for that date of service (D-18).
+4. The policy manual says MAI 1 denials can also be paid on appeal; the brief marks only
+   MAI 3 (D-28).
+5. The brief's modifier list does not say that 24, 25, 27 and 57 belong on E/M lines (D-12).
+6. The file list has no home for schemas or case builders, so `schemas.py`,
+   `make_cases.py` and `build_real_cases.py` were added.

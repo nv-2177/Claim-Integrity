@@ -1,0 +1,7 @@
+__pycache__/
+.pytest_cache/
+.venv/
+.env
+*.db
+ncci_data/
+set_b_cases.csv
