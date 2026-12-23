@@ -1,5 +1,7 @@
 """Benchmark honesty: CSV input, table loading, process start and the HTTP route are measured, not left out."""
+import gc
 import json
+import time
 from pathlib import Path
 
 import polars as pl
@@ -56,3 +58,34 @@ def test_saved_results_are_from_a_full_run():
     assert api["lines"] == full["lines"] == 1_000_000
     assert api["http_errors"] == api["lost"] == api["duplicated"] == 0
     assert api["under_60_s"] is (api["total_s"] < 60) and full["same_results_as_parquet_input"] is True
+
+
+def test_a_proof_is_timed_without_the_heap_it_found_but_with_its_own(tmp_path, monkeypatch):
+    seen = {}
+
+    @bench.on_its_own_heap
+    def proof():
+        seen["frozen"] = gc.get_freeze_count()
+        mine = [[] for _ in range(1000)]
+        seen["own_counted"] = any(x is mine[0] for x in gc.get_objects())
+        raise RuntimeError("the heap must be given back even then")
+
+    try:
+        proof()
+    except RuntimeError:
+        pass
+    assert seen["frozen"] > 0 and seen["own_counted"] and gc.get_freeze_count() == 0
+    # a real pause inside the stream is still caught
+    small(monkeypatch)
+    write = bench.stream.write_batch
+    calls = []
+
+    def slow(out, number, *rest):
+        write(out, number, *rest)
+        calls.append(number)
+
+    real = time.sleep
+    monkeypatch.setattr(bench.stream, "write_batch", slow)
+    monkeypatch.setattr(bench.time, "sleep", lambda s: real(0.15 if len(calls) == 3 and s == 0 else s))
+    report = bench.reload_proof(tmp_path, lines=20_000, reloads=2, ptp_rows=20_000, batch_lines=2_000, full_speed=True)
+    assert report["longest_processing_pause_ms"] >= 100 and not bench.reload_passed(report, 2, at_least=True)

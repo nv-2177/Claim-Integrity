@@ -3,7 +3,7 @@
 const $ = (id) => document.getElementById(id);
 let token = sessionStorage.getItem("precept-token");
 let me = null;
-let picked = null;   // {id, version} of the rule shown in the detail pane
+let picked = null;   // {id, version, body} of the rule shown in the detail pane
 
 function el(tag, attrs = {}, ...kids) {
   const node = document.createElement(tag);
@@ -327,13 +327,10 @@ function openDraft(rule, how, from = "") {
 $("ruleForm").addEventListener("input", () => { readForm(); sayRule(); });
 $("draftJson").addEventListener("input", () => { const r = draftRule(); if (r) fillForm(r); sayRule(); });
 $("blankRule").addEventListener("click", () => openDraft({}, "Fill in what the rule should look at. Anything left empty means any."));
-$("editRule").addEventListener("click", async () => {
-  if (!picked) return;
-  $("draftFields").disabled = true;                     // no typing or saving until the saved version is in the form
-  const h = await act(() => call("GET", "/rules/" + encodeURIComponent(picked.id)));
-  $("draftFields").disabled = false;
-  if (!h) return;
-  const body = Object.fromEntries(Object.entries(h.versions.find((x) => x.version === picked.version).body)
+$("editRule").addEventListener("click", () => {
+  if (!picked || !picked.body) return;
+  // A saved version never changes, so the copy on screen is used: a second request could answer after typing began and undo it.
+  const body = Object.fromEntries(Object.entries(picked.body)
     .filter(([k, v]) => k !== "drafted_from" && v !== null && v !== "" && !(Array.isArray(v) && !v.length)));
   openDraft(body, `Editing ${picked.id} version ${picked.version}. Saving makes a new version; the old one never changes.`);
   $("draftOut").scrollIntoView();
@@ -357,12 +354,14 @@ async function loadRules() {
   }
 }
 async function openRule(id, version) {
-  picked = { id, version };
+  const mine = picked = { id, version };
+  $("editRule").disabled = true;                        // until this rule is on screen
   const h = await act(() => call("GET", "/rules/" + encodeURIComponent(id)));
-  if (!h) return;
+  if (!h || picked !== mine) return;                    // failed, or another rule was opened meanwhile
   $("ruleDetail").hidden = false; $("rdName").textContent = id; $("rdVer").textContent = version;
   clear($("rdResult"));
   const v = h.versions.find((x) => x.version === version);
+  mine.body = v.body;
   const base = `/rules/${encodeURIComponent(id)}/versions/${version}`;
   const steps = clear($("rdSteps"));
   for (const [label, done] of [["Tested on both engines", v.tested], ["Impact simulated", v.simulated],

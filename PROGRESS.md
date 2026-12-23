@@ -5,10 +5,11 @@
 The sections below are the build log, written as the work went. Where they say real files were "not received" or a
 check was "not run", this section replaces them.
 
-- Tests: 461 pass, coverage 94% (`python -m coverage run -m pytest`, 90% gate). CI on GitHub Actions: 13 runs up to
+- Tests: 462 pass, coverage 93% (`python -m coverage run -m pytest`, 90% gate). CI on GitHub Actions: 13 runs up to
   3aac075, 10 passed; the 3 failures were each fixed by the next commit. The run on 3574be1 failed two tests, both
   reproduced and fixed: typing in the rule form right after Edit was overwritten when the saved version arrived, and a
-  memory clean-up over old objects stalled the process (169 ms measured here, limit 100; 5.9 ms after `gc.freeze()`).
+  memory clean-up over old objects stalled the process (169 ms measured here, limit 100). The proofs now set aside the
+  objects they find, and so does the service when it starts, where the same clean-up took about 60 ms and now takes 2.
 - Real data, 2027Q1: PTP practitioner (2,641,856 rows), PTP outpatient (1,871,935), MUE practitioner (15,275), outpatient (15,225),
   DME (3,154) loaded with 0 refused rows; PTP practitioner 2026Q4 (2,637,645) loaded too. Missing: MUE 2026Q4, PTP outpatient
   2026Q4 part f1, DE-SynPUF outpatient file.

@@ -93,7 +93,6 @@ pre { background: var(--field); padding: .8rem; overflow: auto; border-radius: 3
 .fields label { margin: 0; } .fields > label input, .fields > label select { display: block; width: 100%; }
 .fields .wide { grid-column: 1 / -1; } fieldset { border: 1px solid var(--line); border-radius: 3px; margin: 0; }
 .says { font-size: 1.5rem; font-weight: 650; line-height: 1.2; min-height: 1.3em; margin: .8rem 0; } #ruleProblems { min-height: 1.5em; margin: 0 0 .6rem; }
-#draftFields { border: 0; padding: 0; } #draftFields > .wide { grid-column: 1 / -1; } #draftFields:disabled { opacity: .5; }
 #sentence { width: min(100%, 36rem); } #saveDraft { margin-top: 1rem; }
 .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: .8rem; padding: 0; margin: .8rem 0; list-style: none; } .steps li { border-top: 4px solid var(--track); padding-top: .4rem; } .steps .done { border-color: var(--ink); font-weight: 600; } .steps .note { display: block; font-weight: 400; margin: 0; }
 .step { padding: .6rem 0; border-top: 1px solid var(--line); }
