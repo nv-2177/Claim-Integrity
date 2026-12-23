@@ -12,6 +12,7 @@ Usage: python stream.py <input.parquet> <out_dir> --store DIR [--batches N] [--p
 from __future__ import annotations
 
 import argparse
+import gc
 import hashlib
 import io
 import json
@@ -288,6 +289,10 @@ class Live:
         self.snapshot = store.load(active)
         self.engine = Engine(self.snapshot, self._cache)
         self._previous = self.engine
+        # What exists now stays for good. Set it aside, or a full memory clean-up rescans all of it
+        # (50 to 170 ms, everything stopped) in the middle of a stream. New objects are still collected.
+        gc.collect()
+        gc.freeze()
 
     def _build(self, snapshot) -> Engine:
         return Engine(snapshot, self._cache)

@@ -129,6 +129,33 @@ def test_a_rule_is_written_in_a_form_and_the_words_follow(page):
     assert "version 2" in click(page, "#saveDraft")
 
 
+def test_typing_right_after_edit_is_not_overwritten_by_the_saved_version(page):
+    """Seen in CI: on a slow connection the saved version arrived after the typing and replaced it."""
+    sign_in(page, page.url_base, "ann")
+    tab(page, "rules")
+    page.click("#blankRule")
+    page.fill("#f_rule_id", "SLOW-1"); page.fill("#f_codes", "Z4001"); page.fill("#f_min_units", "2")
+    page.select_option("#f_action", "DENY"); page.fill("#f_citation", "policy 8")
+    assert "Saved SLOW-1 version 1" in click(page, "#saveDraft")
+    expect(page.locator("#rdName")).to_have_text("SLOW-1")
+    held = []
+    page.route("**/rules/SLOW-1", held.append)                                    # the reply waits until it is let go
+    page.click("#editRule")
+    page.wait_for_timeout(200)
+    assert held
+    try:
+        page.fill("#f_min_units", "5", timeout=500)
+        typed = True
+    except playwright.TimeoutError:                                               # the page took no typing while it loaded
+        typed = False
+    held[0].continue_()
+    page.unroute("**/rules/SLOW-1")
+    expect(page.locator("#draftHow")).to_contain_text("Editing SLOW-1")
+    assert page.input_value("#f_min_units") == ("5" if typed else "2")            # nothing typed is lost without a word
+    page.fill("#f_min_units", "5")
+    assert "version 2" in click(page, "#saveDraft")
+
+
 def test_the_trace_names_the_rule_the_table_version_and_the_reason(page):
     sign_in(page, page.url_base, "zed")
     tab(page, "claims")

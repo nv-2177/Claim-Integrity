@@ -1,6 +1,7 @@
 """Ingestion, releases, snapshots, stream processing and hot reload.
 
 Set PRECEPT_FULL=1 to run the reload proof at full size (1,000,000 lines, large tables)."""
+import gc
 import json
 import os
 import sqlite3
@@ -450,9 +451,20 @@ def test_reload_proof_and_worker_restart(tmp_path):
     assert restarted["committed_before_kill"] and restarted["batches_redone_after_restart"]
 
 
+def test_memory_cleanup_does_not_rescan_what_was_there_when_the_engine_started(tmp_path):
+    """Seen in CI: one clean-up over old objects froze the process for 173 ms in the middle of a stream."""
+    store = Store(tmp_path / "store")
+    bench.build_tables(store, 2_000)
+    store.activate(store.create_snapshot("t"), "t")
+    old = [[i] for i in range(200_000)]
+    live = stream.Live(store)
+    assert len(gc.get_objects()) < 100_000 and len(old) == 200_000 and live.engine
+    assert gc.isenabled()                                                         # new garbage is still collected
+
+
 def test_full_speed_reload_proof(tmp_path):
     """No pacing: batches go back to back while reloads run continuously."""
     report = bench.reload_proof(tmp_path, lines=100_000, reloads=4, ptp_rows=20_000, batch_lines=2_000, full_speed=True)
     assert report["offered_batch_interval_s"] == 0 and report["reloads_during_run"] >= 4
     assert report["input_lines"] % 100_000 == 0 and report["passes"] >= 1
-    assert bench.reload_passed(report, 4, at_least=True), report
+    assert bench.reload_passed(report, 4, at_least=True), json.dumps(report)       # whole, so a CI log says which limit

@@ -108,7 +108,7 @@
       <ul id="draftQuestions"></ul>
       <p id="ruleSays" class="says" aria-live="polite"></p>
       <p id="ruleProblems" class="bad" aria-live="polite"></p>
-      <div class="split">
+      <fieldset id="draftFields" class="split">
         <div id="ruleForm" class="fields">
           <label>Rule id <input id="f_rule_id" maxlength="40" placeholder="UNITS-CAP-1"></label>
           <label>Action <select id="f_action"><option value="">choose</option><option value="DENY">Deny the line</option><option value="REVIEW">Send for review</option></select></label>
@@ -132,8 +132,8 @@
           <label for="draftJson">The same rule as JSON</label>
           <textarea id="draftJson" rows="18" spellcheck="false"></textarea>
         </div>
-      </div>
-      <button id="saveDraft" class="primary">Save as a new version</button>
+        <div class="wide"><button id="saveDraft" class="primary">Save as a new version</button></div>
+      </fieldset>
     </div>
   </section>
   <section>

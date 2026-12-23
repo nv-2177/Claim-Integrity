@@ -329,7 +329,9 @@ $("draftJson").addEventListener("input", () => { const r = draftRule(); if (r) f
 $("blankRule").addEventListener("click", () => openDraft({}, "Fill in what the rule should look at. Anything left empty means any."));
 $("editRule").addEventListener("click", async () => {
   if (!picked) return;
+  $("draftFields").disabled = true;                     // no typing or saving until the saved version is in the form
   const h = await act(() => call("GET", "/rules/" + encodeURIComponent(picked.id)));
+  $("draftFields").disabled = false;
   if (!h) return;
   const body = Object.fromEntries(Object.entries(h.versions.find((x) => x.version === picked.version).body)
     .filter(([k, v]) => k !== "drafted_from" && v !== null && v !== "" && !(Array.isArray(v) && !v.length)));
