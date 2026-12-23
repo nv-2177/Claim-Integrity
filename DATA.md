@@ -29,7 +29,7 @@ before the Phase 3 gate.
 | D-08 | Indicator 9, or deletion date equal to effective date: the edit is inactive (no denial, no bypass record). | CMS-DOCUMENTED (PM: 9 marks deletion = effective; TOOLS: 9 = no active edit) | PM Ch. I E; TOOLS p.11 |
 | D-09 | The deletion date is the **last active day**: an edit applies on it and not after. | OUR-ASSUMPTION | MTG ("the last date that an edit is active") |
 | D-10 | Listed modifiers: E1-E4, FA, F1-F9, TA, T1-T9, LT, RT, LC, LD, RC, LM, RI, 24, 25, 57, 58, 78, 79, 27, 59, 91, XE, XS, XP, XU. 22, 76, 77 and all others never bypass. | CMS-DOCUMENTED | PM Ch. I E |
-| D-11 | 59, XE, XP, XS, XU may be on either line. | CMS-DOCUMENTED | MLN59 p.4 |
+| D-11 | 59, XE, XP, XS, XU may be on either line (except where D-52 ignores them on an E/M-type line). | CMS-DOCUMENTED | MLN59 p.4 |
 | D-12 | 24, 25, 27, 57 count only on an evaluation and management (E/M) line, in either column. E/M = 99202-99499, 92002-92014; in made-up sample data, any Y code. Addendum: code G0463 counts as E/M for modifiers 25 and 27 only, and only on hospital outpatient lines (not 24 or 57, not practitioner lines). | OUR-ASSUMPTION | MTG states this for 25; 24, 27, 57 by analogy |
 | D-13 | An anatomic modifier on either line bypasses, **except** when both lines carry the same anatomic modifier. Then only an additional PTP-associated modifier on one of the lines bypasses: 58, 59, 78, 79, 91, XE, XP, XS, XU, or 24/25/27/57 on an E/M line. | CMS-DOCUMENTED | R10878CP (s.20.9.1) |
 | D-14 | 58, 78, 79 and 91 count on either line. | OUR-ASSUMPTION | R10878CP: "appropriately appended to one of the codes"; we do not test appropriateness |
@@ -92,6 +92,7 @@ before the Phase 3 gate.
 | D-49 | Rule, release and snapshot changes need a signed-in user with the right role: author (draft, create, test, simulate), approver (approve, shadow, activate, retire, rollback, release and snapshot changes), auditor (read, audit log). A person may hold several roles but still cannot approve a rule they wrote. Passwords are scrypt-hashed with a salt, tokens are stored hashed and last 8 hours, six failed logins lock a name for five minutes. `POST /claims/stream` and `GET /results/{id}` need the shared API key in `X-API-Key` (environment variable `PRECEPT_API_KEY`, 16+ characters, closed with 503 when unset) or a signed-in user. No MFA, no TLS, no per-IP limit: run behind a TLS proxy. | OUR-ASSUMPTION | |
 | D-50 | A decision certificate holds the line, its same-day group, the outcome, every edit with the table row that justified it, the snapshot text and the bound rule bodies, and is identified by the SHA-256 of that content (HMAC-signed when PRECEPT_AUDIT_KEY is set). It is made by re-deciding the line under the snapshot recorded with its result. `verify.py` checks it with no project code. It proves the record is unchanged and self-consistent, not that the table rows are the CMS's. | OUR-ASSUMPTION | |
 | D-51 | Rolling back a release lists the results whose current decision was made under it, and which of them would be decided differently under the restored release. It does not rewrite them. Replay and the radar read any held snapshot and never change a decision. The break-it demo runs on a separate store and a throw-away copy of it. | OUR-ASSUMPTION | |
+| D-52 | **Distinct-procedure modifiers ignored on E/M-type codes.** From date of service 2024-06-04, modifiers 59, XE, XP, XS and XU on a line whose code is 77427, 92012-92014 or 99201-99499 are ignored: the contractor processes the line as if they were not there, so they cannot bypass a PTP edit. The Claims Processing Manual ch. 23 s.20.9.1.1 says they "shall not be used with" 77427 and E&M services; Transmittal 12601 (CR 13599, 2 May 2024, implemented 4 June 2024), requirement 13599.2, names these codes. The list is its own: D-12's E/M range (99202-99499, 92002-92014) is not changed, and the other D-12 modifiers (24, 25, 27, 57) are not touched. **CMS-DOCUMENTED, primary PDF not yet checked by the team** (the text was taken from a web-search extract; the PDF returned an access error when we tried it). **OUR-ASSUMPTION:** only the line that carries the modifier is affected, so 59 on the other line of the pair still bypasses (reading of "with", not stated by CMS), and in made-up sample data any Y code counts as one of these codes (as in D-12). Dates before 2024-06-04 are unchanged. A modifier ignored here is still on the line as billed for custom rules (D-40). | CMS-DOCUMENTED (primary PDF not yet checked by the team); line-only reading and Y codes OUR-ASSUMPTION | CMS Transmittal 12601 (r12601cp.pdf); Claims Processing Manual ch. 23 (clm104c23.pdf) s.20.9.1.1 |
 
 ## Data handling
 
@@ -106,22 +107,22 @@ before the Phase 3 gate.
 - Real CMS file layouts: the three real MUE files and the PTP files loaded with no refused row (2026-12-23). Outpatient DE-SynPUF columns are unverified: no outpatient file was provided.
 - 2026Q4 has no MUE and no OPH PTP, so no claim dated in 2026Q4 can be decided; the real benchmark maps claim dates onto 2027Q1 alone.
 
-## Real-data run, 2026-12-23 (measured; the data stays outside the repository)
+## Real-data run, 2026-12-23 (measured, then rerun after D-52; the data stays outside the repository)
 
 Tables: 2027Q1 PTP PRA, PTP OPH, MUE PRA, OPH, DME (the counts above). Stream: DE-SynPUF carrier samples 1A and 1B reshaped by `claims.py`, then 1,000,000 lines taken by whole beneficiary (seeded) so same-day groups stay intact, plus 2% copied DME lines (D-32) and 2% of same-day groups with a labelled injected scenario built from 2027Q1 practitioner rows (D-33). Dates are mapped onto 2027Q1 only, because no other quarter is complete. Modifiers and units are synthetic (D-31). Stream: 980,393 practitioner and 19,607 DME lines; 2,260 lines have no provider and are quarantined as MISSING_FIELD; 3 have a code that fails the shape check.
 
 | Measure | Result |
 |---|---|
-| Throughput, 1,000,000 lines, 5 cold | median 1.61 s, worst 1.64 s end to end (load 0.15 s) |
-| Throughput, 5 warm | median 1.41 s, worst 1.46 s |
-| Peak memory | 3,014 MB |
+| Throughput, 1,000,000 lines, 5 cold | median 1.60 s, worst 1.62 s end to end (load 0.15 s) |
+| Throughput, 5 warm | median 1.45 s, worst 1.46 s |
+| Peak memory | 1,542 MB |
 | Machine | arm64, 10 cores, 16 GB RAM |
 | Reference engine on 5,584 lines of 3,000 sampled groups | 0 disagreements |
-| Edit rates, apart: natural lines | 186,774 of 987,195 denied (18.92%) |
+| Edit rates, apart: natural lines | 187,807 of 987,195 denied (19.02%) |
 | injected PTP scenarios | 1,657 of 4,361 lines denied (38.00%) |
 | injected MUE scenarios | 8,260 of 8,444 lines denied (97.82%) |
-| Paced reload proof, 1,000,000 lines | 20 reloads, 0 lost, 0 duplicated, 0 mixed batches, 0 edits from a wrong quarter, longest pause 6.2 ms, longest stall 15.0 ms, corrupt file refused, 3 lines NOT_EVALUABLE (EDIT_LOOP) |
-| Full-speed reload proof | 20 reloads in 7 passes (6,984,173 lines), 0 lost, 0 duplicated, longest pause 6.2 ms |
+| Paced reload proof, 1,000,000 lines | 20 reloads, 0 lost, 0 duplicated, 0 mixed batches, 0 edits from a wrong quarter, longest pause 7.7 ms, longest stall 13.9 ms, corrupt file refused, 3 lines NOT_EVALUABLE (EDIT_LOOP) |
+| Full-speed reload proof | 20 reloads in 7 passes (6,984,173 lines), 0 lost, 0 duplicated, longest pause 5.3 ms |
 | Kill and restart, 200,000 lines | 0 lost, 0 duplicated |
 
 The natural rate is high because the units and modifiers are synthetic and 2008 to 2010 codes meet 2027 tables; it says nothing about real billing. An injected PTP scenario only fires when its pair is active, not deleted and not indicator 9 for that date, so 38% is not an error. Set B (`build_real_cases.py`, 36 cases, 68 lines: 16 PTP and 20 MUE, built from single source rows, **not hand checked**): both engines have 0 missed lines and precision and recall 1.0 on 31 expected edits.
@@ -177,7 +178,7 @@ All six reconcile. An independent line count of the data-like rows in the 2027Q1
 
 ### Validating the engine itself
 
-Two engines written separately from this file are compared on 120,000+ random lines and on every generated rule test. Expected-edit sets A (326 cases) and C (53) are written by the team's AI from these decisions and have **no human reviewer yet**; set B (real-row cases) has 16 PTP cases and 20 MUE cases built from the real 2027Q1 rows, none checked by hand. See LIMITATIONS.md.
+Two engines written separately from this file are compared on 120,000+ random lines and on every generated rule test. Expected-edit sets A (337 cases) and C (53) are written by the team's AI from these decisions and have **no human reviewer yet**; set B (real-row cases) has 16 PTP cases and 20 MUE cases built from the real 2027Q1 rows, none checked by hand. See LIMITATIONS.md.
 
 ## Code interfaces
 

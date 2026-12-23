@@ -5,44 +5,44 @@
  "rules_that_failed_their_tests": [],
  "rules_that_fired_at_least_once": 474,
  "edits_by_kind": {
-  "PTP": 45657,
+  "PTP": 46618,
   "CUSTOM": 19304,
   "MUE": 37287,
   "CUSTOM_REVIEW": 8911,
-  "BYPASS": 11781
+  "BYPASS": 10763
  },
  "snapshot": "S-573b4d591983",
- "gates_seconds": 140.1,
+ "gates_seconds": 148.5,
  "gate_seconds_by_step": {
   "create": 0.3,
-  "test": 7.9,
-  "approve": 1.4,
-  "simulate": 130.6
+  "test": 8.2,
+  "approve": 1.6,
+  "simulate": 138.4
  },
- "engine_build_s": 0.15,
+ "engine_build_s": 0.19,
  "with_rules": {
-  "median": 3.627,
-  "worst": 4.372,
-  "matching_median_s": 3.431
+  "median": 4.025,
+  "worst": 4.409,
+  "matching_median_s": 3.837
  },
- "without_rules_end_to_end_s": 3.204,
+ "without_rules_end_to_end_s": 3.735,
  "accuracy_on_benchmarked_path": {
   "lines_checked": 12049,
   "disagreements": 0
  },
- "peak_memory_mb": 3543,
+ "peak_memory_mb": 3729,
  "cold_with_rules": {
   "load_s": {
-   "median": 0.22,
-   "worst": 0.293
+   "median": 0.23,
+   "worst": 0.337
   },
   "matching_s": {
-   "median": 3.358,
-   "worst": 3.367
+   "median": 3.947,
+   "worst": 3.975
   },
   "end_to_end_s": {
-   "median": 3.802,
-   "worst": 3.927
+   "median": 4.427,
+   "worst": 4.576
   }
  }
 }

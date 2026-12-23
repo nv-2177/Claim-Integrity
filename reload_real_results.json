@@ -20,11 +20,11 @@
   "snapshots_used_by_batches": 21,
   "batches_with_mixed_snapshots": 0,
   "edits_from_wrong_quarter": 0,
-  "longest_processing_pause_ms": 6.2,
-  "longest_interpreter_stall_ms": 15.0,
-  "batch_ms_median": 39.0,
-  "batch_ms_worst": 53.2,
-  "reload_s_worst": 1.35
+  "longest_processing_pause_ms": 7.7,
+  "longest_interpreter_stall_ms": 13.9,
+  "batch_ms_median": 39.7,
+  "batch_ms_worst": 64.3,
+  "reload_s_worst": 1.4
  },
  "kill_restart": {
   "committed_before_kill": 25,

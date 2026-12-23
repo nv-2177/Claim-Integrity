@@ -40,6 +40,12 @@ def read_ptp(path: Path):
         yield row, c1, c2, ymd(effective), ymd(deletion), indicator
 
 
+def distinct_ignored(code: str, dos: date) -> bool:
+    """D-52 (Transmittal 12601): 59, XE, XP, XS, XU are ignored on 77427, 92012-92014 and 99201-99499 from 2024-06-04."""
+    return dos >= date(2024, 6, 4) and (code == "77427" or (
+        code.isdigit() and (92012 <= int(code) <= 92014 or 99201 <= int(code) <= 99499)))
+
+
 def quarter_start(quarter: str) -> date:
     return date(int(quarter[:4]), 3 * int(quarter[5]) - 2, 1)
 
@@ -130,6 +136,8 @@ def build(root: Path) -> list[dict]:
                 mods, title = "59", "indicator 0 with 59"
             elif kind == "ind1" and i % 2:
                 mods, title, result, edits = "59", "indicator 1 with 59", "PAY", f"BYPASS:{rule}"
+                if distinct_ignored(c2, dos):  # D-52: 59 means nothing on these codes
+                    title, result, edits = "indicator 1 with 59 on a code where it is ignored", "DENY", f"PTP:{rule}"
             elif kind == "deleted":
                 dos, title = dele, "on deletion date"
                 if i % 2:

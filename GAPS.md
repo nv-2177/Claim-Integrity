@@ -9,25 +9,26 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [ ] TEAM  Set B built from real rows for 2027Q1: 36 cases (16 PTP, 20 MUE; 20 PTP wanted, the deletion-date pool was too small), 68 lines; both engines 0 missed lines (python check.py with NCCI_DATA_DIR). Built by script, **not hand checked**
 - [ ] TEAM  All cases reviewed by someone who did not write the engine
 - [ ] TEAM  Assumed rules confirmed by a coding expert or the organisers
-- [x] DONE  Precision and recall by set, edit type, modifier indicator and MUE indicator (python check.py; 1.0 on 55 made-up cases of set A, author-written and not yet reviewed; set B needs real files)
+- [x] DONE  Precision and recall by set, edit type, modifier indicator and MUE indicator (python check.py; 1.0 on 337 made-up cases of set A and 53 of set C, author-written and not yet reviewed; set B needs real files)
+- [x] DONE  D-52: 59/XE/XP/XS/XU ignored on 77427, 92012-92014, 99201-99499 from 2024-06-04 (both engines, 98 tests in test_x_modifiers_on_em.py, 11 gold cases). **The CMS primary PDF has not been read by the team**
 - [x] DONE  PAY / DENY / NOT_EVALUABLE / QUARANTINED outcomes (D-38)
 - [x] DONE  reference.py rewritten from DATA.md and schemas.py (test_engine.py differential: 100,000 random lines, 0 disagreements; three disputed points decided and written into D-16, D-27, D-29)
 
 ## Throughput (25%)
-- [x] DONE  1M lines under 60 s on made-up data (3.87 s worst, rerun 2026-12-23, bench_results.json)
-- [x] DONE  Same with 500 active custom rules on made-up data (warm 4.16 s, cold 4.29 s, rules_bench_results.json)
-- [x] DONE  Real 2027Q1 tables (PTP PRA 2,641,856 rows, PTP OPH 1,871,935, MUE 15,275 / 15,225 / 3,154) and 1,000,000 lines from DE-SynPUF carrier files: 5 cold worst 1.64 s, 5 warm worst 1.46 s, peak 3,014 MB, 10-core 16 GB arm64 laptop (bench_real_results.json). 5,584 lines checked against the reference, 0 disagreements
+- [x] DONE  1M lines under 60 s on made-up data (4.09 s worst, rerun 2026-12-23, bench_results.json)
+- [x] DONE  Same with 500 active custom rules on made-up data (warm 4.41 s, cold 4.58 s, rules_bench_results.json)
+- [x] DONE  Real 2027Q1 tables (PTP PRA 2,641,856 rows, PTP OPH 1,871,935, MUE 15,275 / 15,225 / 3,154) and 1,000,000 lines from DE-SynPUF carrier files: 5 cold worst 1.62 s, 5 warm worst 1.46 s, peak 1,542 MB, 10-core 16 GB arm64 laptop (bench_real_results.json). 5,584 lines checked against the reference, 0 disagreements
 - [ ] TEAM  DE-SynPUF carrier 1A and 1B are the claim stream (dates, modifiers and units synthetic, D-30, D-31). **The outpatient file is missing**, so the stream has no outpatient claims; DME lines are 2% copies (D-32)
 
 ## Hot reload and temporal correctness (20%)
 - [x] DONE  Quarter chosen by date of service; versions side by side
-- [x] DONE  Paced reload proof, restart and persistence fixes (made-up data: 20 reloads, 0 lost, longest pause 10.4 ms; real 2027Q1 tables and carrier claims: 20 reloads, 0 lost, longest pause 6.2 ms)
-- [x] DONE  Full-speed proof with at least 20 reloads (made-up data: 21 reloads, 0 lost, longest pause 9.0 ms; real: 20 reloads in 7 passes, 0 lost, longest pause 6.2 ms)
+- [x] DONE  Paced reload proof, restart and persistence fixes (made-up data: 20 reloads, 0 lost, longest pause 8.8 ms; real 2027Q1 tables and carrier claims: 20 reloads, 0 lost, longest pause 7.7 ms)
+- [x] DONE  Full-speed proof with at least 20 reloads (made-up data: 21 reloads, 0 lost, longest pause 9.4 ms; real: 20 reloads in 7 passes, 0 lost, longest pause 5.3 ms)
 - [x] DONE  Rollback lists the results affected by the bad release
 - [ ] TEAM  Replay original against replacement (R1) table and list changed decisions
 
 ## Code quality and tests (15%)
-- [x] DONE  Judge failures 1-15 fixed; 317 tests pass (2026-12-23)
+- [x] DONE  Judge failures 1-15 fixed; 417 tests pass (2026-12-23)
 - [x] DONE  Coverage 92% overall, 90% gate in .coveragerc. CI green on the last three runs (gh run list). Mutation tests beyond the five planted bugs: mutate.py, test_mutation_gaps.py, test_mutate.py; seed 7: 123/123 killed after fixes, 5 justified equivalents listed; seed 99 before fixes: 88.8% (sampled, not exhaustive)
 - [x] DONE  Fresh clone passes (earlier round; not rerun after this round's changes). Docker image built and run with the API key; check.py exits 1 until cases are reviewed and set B runs
 - [x] DONE  Pushed to origin/main; .coverage no longer tracked (git ls-files .coverage is empty)
@@ -57,7 +58,7 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [ ] Optional  ML provider ranking, only if it beats a z-score baseline
 ## Open after this round
 - TEAM  MUE CSVs (PRA, OPH, DME) for 2026Q4; 2026Q4 OPH PTP part f1; the DE-SynPUF outpatient file (carrier 1A and 1B are held)
-- DONE  Real-data benchmark and both reload proofs ran on 2027Q1 real tables and carrier claims (reload_real_results.json: 20 reloads, 0 lost, longest pause 6.2 ms; reload_real_full_speed_results.json: 20 reloads during 7 passes, 0 lost, longest pause 6.2 ms). Set B precision and recall are 1.0 on 31 expected edits
+- DONE  Real-data benchmark and both reload proofs ran on 2027Q1 real tables and carrier claims (reload_real_results.json: 20 reloads, 0 lost, longest pause 7.7 ms; reload_real_full_speed_results.json: 20 reloads during 7 passes, 0 lost, longest pause 5.3 ms). Set B precision and recall are 1.0 on 31 expected edits
 - TEAM  Reviewer for gold_cases.csv (a teammate, later); push access
 - DONE  UI driven in headless Chromium (test_browser.py); Docker image built and run. TODO  other browsers (Chromium only); no TLS/MFA in the service
 

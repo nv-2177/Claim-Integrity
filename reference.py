@@ -122,9 +122,23 @@ def _is_em(code: str, synthetic: bool) -> bool:
     return synthetic and code.startswith("Y")
 
 
+DISTINCT = {"59", "XE", "XP", "XS", "XU"}
+
+
+def _distinct_ignored(line: Line, synthetic: bool) -> bool:
+    """D-12 addendum (Transmittal 12601): 59, XE, XP, XS, XU mean nothing on these codes from 2024-06-04."""
+    if line.dos_int < 20240604:
+        return False
+    if line.code == "77427" or (synthetic and line.code.startswith("Y")):
+        return True
+    return line.code.isdigit() and (92012 <= int(line.code) <= 92014 or 99201 <= int(line.code) <= 99499)
+
+
 def effective_modifiers(line: Line, synthetic: bool) -> set[str]:
     out = set()
     for m in line.mods:
+        if m in DISTINCT and _distinct_ignored(line, synthetic):
+            continue
         if m in ANATOMIC or m in ANY_LINE:
             out.add(m)
         elif m in EM_ONLY:

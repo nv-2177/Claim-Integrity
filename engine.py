@@ -29,6 +29,8 @@ BIT = {m: 1 << i for i, m in enumerate(LISTED)}
 ANATOMIC_MASK = sum(BIT[m] for m in ANATOMIC)
 EM_MASK = sum(BIT[m] for m in EM_ONLY)
 G0463_MASK = BIT["25"] | BIT["27"]  # D-12 addendum: G0463 on hospital outpatient lines
+DISTINCT_MASK = sum(BIT[m] for m in "59 XE XP XS XU".split())
+DISTINCT_FROM = 20240604  # D-12 addendum (Transmittal 12601): these are ignored on the codes below from this date of service
 
 
 @dataclass
@@ -152,6 +154,10 @@ class Engine:
         a["mods"] = np.where(good["em"].to_numpy(), mask,
                              np.where(clinic, mask & ~EM_MASK | (mask & G0463_MASK), mask & ~EM_MASK))  # D-12
         a["cid"] = a["cid"].astype(np.int64)
+        ignored = ((pl.col("code") == "77427") | (pl.col("code").str.starts_with("Y") if self.synthetic else pl.lit(False))
+                   | number.is_between(92012, 92014) | number.is_between(99201, 99499))
+        ignored = good.select(ignored.fill_null(False).alias("x"))["x"].to_numpy() & (a["day"] >= DISTINCT_FROM)
+        a["mods"] = np.where(ignored, a["mods"] & ~DISTINCT_MASK, a["mods"])  # only the line that carries them
         return a
 
     # edits ----------------------------------------------------------------

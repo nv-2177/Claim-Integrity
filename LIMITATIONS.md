@@ -9,7 +9,7 @@ Read this before trusting any number or screen. Everything below is true of this
 
 **Correctness**
 - Both engines were written from the same decision log (DATA.md) by the same AI, so their agreement shows consistency, not truth. Most decisions are labelled OUR-ASSUMPTION; a coding expert has not confirmed them.
-- The 1035 expected-edit lines in `gold_cases.csv` have **no human reviewer**. Precision and recall of 1.0000 means the engines match those expectations, not that the expectations are right.
+- The 1057 expected-edit lines in `gold_cases.csv` have **no human reviewer**. Precision and recall of 1.0000 means the engines match those expectations, not that the expectations are right.
 - Set B (real-row cases) has 20 PTP cases built from real rows and 0 MUE cases; none is checked by hand.
 - A decision certificate shows the line, the edits, the table rows used and the snapshot hashes, and `verify.py` re-checks dates, units, both codes and the outcome rule. It does **not** re-run modifier logic and cannot prove the table rows are the real CMS rows: compare the snapshot's release hashes with your own files. Without `PRECEPT_AUDIT_KEY` the certificate is unsigned, so someone who edits it can recompute its id; with the key they cannot.
 - The break-it panel attacks a separate demo store. It shows the checks work against those eight attacks, not that no attack exists.

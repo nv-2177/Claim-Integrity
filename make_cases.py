@@ -296,6 +296,21 @@ def build_a() -> None:
          L("Z1003", units=6, exp="DENY", edits=(mue("Z1003"),)),
          L("Z1004"))
     build_eligibility()
+    build_distinct()
+
+
+def build_distinct() -> None:
+    """D-12 addendum (Transmittal 12601): 59, XE, XP, XS, XU are ignored on an E/M line (sample Y
+    codes count as E/M) from 2024-06-04; the modifier on the other line still counts."""
+    for m in ("59", "XE", "XP", "XS", "XU"):
+        pair(f"{m} on E/M column two is ignored", "D-12 D-11", "Z1018", "Y2001", "deny", m2=m)
+    pair("59 on E/M column one is ignored", "D-12 D-11", "Y2002", "Z1019", "deny", m1="59")
+    pair("XS on E/M column one is ignored", "D-12 D-11", "Y2002", "Z1019", "deny", m1="XS")
+    pair("59 on non-E/M column one still bypasses", "D-12 D-11", "Z1018", "Y2001", "bypass", m1="59")
+    pair("XE on non-E/M column two still bypasses", "D-12 D-11", "Y2002", "Z1019", "bypass", m2="XE")
+    pair("25 with 59 on E/M column two: 25 bypasses, 59 is ignored", "D-12 D-13", "Z1018", "Y2001", "bypass", m2="25 59")
+    pair("59 on E/M column two is ignored, outpatient", "D-12 D-11", "Z3003", "Y2003", "deny", m2="59",
+         table="OPH", source="outpatient")
 
 
 def build_eligibility() -> None:
