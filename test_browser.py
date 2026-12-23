@@ -178,7 +178,20 @@ def test_every_control_works_in_a_real_browser(server, browser, tmp_path):
     assert page.inner_text("#activeSnap").startswith("S-")
     page.fill("#folder", "missing")
     assert "no such folder" in click(page, "#loadFolder")
-    assert click(page, "#rollbackSnap")
+    # a second release (every 2027Q1 practitioner limit one higher), loaded through the page
+    second = base / "incoming" / "second"
+    ingest.export_sample(HERE, second)
+    mue = second / "2027Q1" / "mue_pra" / "sample.csv"
+    mue.write_text(mue.read_text().replace("Z4001,2,1", "Z4001,3,1"))
+    page.fill("#folder", "second")
+    assert "Switched to" in click(page, "#loadFolder")
+    tab(page, "claims")
+    page.fill("#claimText", "c9,1,late,p,2027-02-01,practitioner,Z4001,,3")
+    assert "Decided 1" in click(page, "#sendClaims")
+    tab(page, "releases")
+    assert "Rolled back" in click(page, "#rollbackSnap")
+    page.locator("#rollOut .card").first.wait_for()
+    assert "1 would be decided differently" in page.inner_text("#rollOut") and "PAY" in page.inner_text("#rollOut")
     page.fill("#snapId", "S-nope")
     assert "unknown snapshot" in click(page, "#activateSnap")
 

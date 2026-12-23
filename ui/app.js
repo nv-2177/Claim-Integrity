@@ -240,7 +240,14 @@ $("loadFolder").addEventListener("click", async () => {
 });
 $("rollbackSnap").addEventListener("click", async () => {
   const r = await act(() => call("POST", "/snapshots/rollback", {}));
-  if (r) { say("Rolled back to " + r.active_snapshot, "good"); loadReleases(); }
+  if (!r) return;
+  say("Rolled back to " + r.active_snapshot, "good"); loadReleases();
+  const out = clear($("rollOut")), i = r.impact;
+  if (!i) return;
+  out.append(el("h3", {}, `Results affected by the bad release ${r.rolled_back_from}`),
+    el("p", {}, `${i.results_decided_under_it} result(s) were decided under it; ${i.would_change} would be decided differently now.`),
+    el("p", { class: "note" }, i.note));
+  for (const c of i.changed) out.append(el("div", { class: "card" }, `line ${c.seq}: `, outcome(c.before), " then ", outcome(c.after)));
 });
 $("activateSnap").addEventListener("click", async () => {
   const r = await act(() => call("POST", "/snapshots/" + encodeURIComponent($("snapId").value) + "/activate", {}));
