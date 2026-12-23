@@ -326,11 +326,14 @@ async function attack(id) {
   return r;
 }
 $("brReset").addEventListener("click", async () => { if (await act(() => call("POST", "/demo/reset"), "Demo store rebuilt")) clear($("brOut")); });
-$("brAll").addEventListener("click", async () => {
+async function runAllAttacks() {
   clear($("brOut"));
   const list = await act(() => call("GET", "/demo/attacks"));
-  for (const a of list || []) await attack(a.id);
-});
+  const done = [];
+  for (const a of list || []) done.push(await attack(a.id));
+  return done;
+}
+$("brAll").addEventListener("click", runAllAttacks);
 
 // guided demo --------------------------------------------------------------------------
 const STEPS = [
@@ -349,6 +352,7 @@ const STEPS = [
     return "The Proof tab now shows the fast and reference engines side by side.";
   }],
   ["Draft a rule in plain words and save it.", async () => {
+    if (!can("author")) return "Skipped: this step needs the author role. Sign in as a user who has it.";
     const d = await call("POST", "/rules/draft", { text: "Deny Z4001 over 1 units on practitioner claims" });
     d.rule.rule_id = "DEMO-" + Math.floor(Math.random() * 9000 + 1000);
     const r = await call("POST", "/rules", { rule: d.rule, drafted_from: "guided demo" });
@@ -356,7 +360,8 @@ const STEPS = [
     return `Saved ${r.rule_id} version ${r.version} as a draft. It is not live.`;
   }],
   ["Run its generated tests, then simulate it on recent lines.", async () => {
-    const r = window.demoRule; const base = `/rules/${r.rule_id}/versions/${r.version}`;
+    const r = window.demoRule;
+    if (!r) return "Skipped: step 4 has not saved a rule."; const base = `/rules/${r.rule_id}/versions/${r.version}`;
     const t = await call("POST", base + "/test", {});
     const lines = (await call("GET", "/lines?limit=50")).lines.map((l) => Object.fromEntries(FIELDS.map((f) => [f, l[f]])));
     const s = await call("POST", base + "/simulate", { lines });
@@ -364,11 +369,14 @@ const STEPS = [
   }],
   ["Approval needs a second person: try approving it as yourself.", async () => {
     const r = window.demoRule;
+    if (!r) return "Skipped: step 4 has not saved a rule.";
     try { await call("POST", `/rules/${r.rule_id}/versions/${r.version}/approve`, {}); return "Approved (you are not its author, or someone else is signed in)."; }
     catch (e) { return "Refused, as designed: " + e.message; }
   }],
   ["Break it: run every attack on the demo store.", async () => {
-    show("proof"); $("brAll").click(); return "Watch the Proof tab: each attack should say CAUGHT.";
+    show("proof");
+    const done = await runAllAttacks();
+    return `${done.filter((x) => x && x.caught).length} of ${done.length} attacks were caught. See the Proof tab.`;
   }],
   ["Reset: the demo store is rebuilt. Your rules and lines from this demo stay in the real store's history.", async () => {
     await call("POST", "/demo/reset"); return "Demo store rebuilt.";

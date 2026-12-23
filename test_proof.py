@@ -233,3 +233,23 @@ def test_the_demo_store_is_separate_and_attacks_never_change_it(tmp_path, sample
     for attack in breaker._table():
         assert breaker.run(attack)["caught"]
     assert Store(breaker.base).verify_audit()[2] == before
+
+
+def test_a_reset_while_attacks_run_does_not_break_either(tmp_path, sample):
+    import threading
+    breaker = proof.BreakIt(tmp_path / "home", HERE)
+    breaker.reset()
+    errors = []
+
+    def attacks():
+        try:
+            for name in list(breaker._table())[:4]:
+                assert breaker.run(name)["caught"]
+        except Exception as error:  # noqa: BLE001
+            errors.append(error)
+    worker = threading.Thread(target=attacks)
+    worker.start()
+    for _ in range(3):
+        breaker.reset()
+    worker.join()
+    assert not errors

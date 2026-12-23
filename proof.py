@@ -13,6 +13,7 @@ import os
 import shutil
 import sqlite3
 import tempfile
+import threading
 from pathlib import Path
 
 import numpy as np
@@ -294,8 +295,13 @@ class BreakIt:
     def __init__(self, home: Path, sample_dir: Path):
         self.home, self.sample_dir = Path(home), Path(sample_dir)
         self.base = self.home / "demo-base"
+        self._lock = threading.Lock()  # a reset must not delete the base while an attack is copying it
 
     def reset(self) -> None:
+        with self._lock:
+            self._reset()
+
+    def _reset(self) -> None:
         shutil.rmtree(self.base, ignore_errors=True)
         with tempfile.TemporaryDirectory() as scratch:
             ingest.export_sample(self.sample_dir, Path(scratch) / "data")
@@ -305,7 +311,7 @@ class BreakIt:
 
     def _copy(self):
         if not (self.base / "precept.db").exists():
-            self.reset()
+            self._reset()
         scratch = Path(tempfile.mkdtemp(prefix="precept-break-"))
         shutil.copytree(self.base, scratch / "store")
         return scratch, Store(scratch / "store")
@@ -329,14 +335,15 @@ class BreakIt:
         title, action = self._table().get(scenario, (None, None))
         if action is None:
             raise StoreError("no such attack")
-        scratch, store = self._copy()
-        try:
-            before = self.store_head(self.base)
-            caught, how = action(scratch, store)
-            return {"id": scenario, "title": title, "caught": bool(caught), "how": how,
-                    "real_store_untouched": self.store_head(self.base) == before}
-        finally:
-            shutil.rmtree(scratch, ignore_errors=True)
+        with self._lock:
+            scratch, store = self._copy()
+            try:
+                before = self.store_head(self.base)
+                caught, how = action(scratch, store)
+                return {"id": scenario, "title": title, "caught": bool(caught), "how": how,
+                        "real_store_untouched": self.store_head(self.base) == before}
+            finally:
+                shutil.rmtree(scratch, ignore_errors=True)
 
     @staticmethod
     def store_head(root: Path) -> str:
