@@ -98,6 +98,20 @@ class Ledger:
                 db.execute("ROLLBACK")
                 raise
 
+    def line(self, seq: int) -> dict | None:
+        with self._db() as db:
+            row = db.execute("SELECT * FROM lines WHERE seq=?", (seq,)).fetchone()
+        return dict(row) if row else None
+
+    def affected_by(self, snapshot_id: str, limit: int) -> list[int]:
+        """Lines whose current decision was made under this snapshot."""
+        with self._db() as db:
+            rows = db.execute(
+                "SELECT r.seq FROM results r JOIN (SELECT seq, MAX(version) v FROM results GROUP BY seq) m "
+                "ON r.seq=m.seq AND r.version=m.v WHERE json_extract(r.record, '$.snapshot_id') = ? "
+                "ORDER BY r.seq LIMIT ?", (snapshot_id, limit)).fetchall()
+        return [r["seq"] for r in rows]
+
     def recent(self, limit: int, before: int | None = None) -> list[dict]:
         """Newest lines first, each with its current result."""
         with self._db() as db:

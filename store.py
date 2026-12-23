@@ -264,6 +264,25 @@ class Store:
             array.setflags(write=False)
         return columns
 
+    def snapshot_body(self, snapshot_id: str) -> str:
+        """The exact stored text whose hash is the snapshot id."""
+        with self._transaction() as db:
+            found = db.execute("SELECT body FROM snapshots WHERE snapshot_id=?", (snapshot_id,)).fetchone()
+        if not found:
+            raise StoreError(f"unknown snapshot {snapshot_id}")
+        return found["body"]
+
+    def snapshots(self) -> list[dict]:
+        with self._transaction() as db:
+            return [dict(r) for r in db.execute("SELECT snapshot_id, created_at FROM snapshots ORDER BY created_at, rowid")]
+
+    def rule_body(self, rule_id: str, version: int) -> str:
+        with self._transaction() as db:
+            row = db.execute("SELECT body FROM rule_versions WHERE rule_id=? AND version=?", (rule_id, version)).fetchone()
+        if not row:
+            raise StoreError(f"no rule {rule_id} version {version}")
+        return row["body"]
+
     def load(self, snapshot_id: str) -> LoadedSnapshot:
         """Read every table of a snapshot and verify its hash. Raises rather than half-load."""
         with self._transaction() as db:

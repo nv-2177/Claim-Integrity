@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 import assistant
 import auth
 import rules as R
+import proof as proofs
 import stream
 from rulebook import RuleBook, RuleBookError
 from engine import COLUMNS, REASONS, explain
@@ -61,6 +62,11 @@ class NewRule(BaseModel):
     drafted_from: str = Field("", max_length=1000)
 
 
+class Replay(BaseModel):
+    sequence_id: int = Field(ge=1)
+    snapshot_id: str = Field(max_length=32)
+
+
 class Login(BaseModel):
     user: str = Field(max_length=64)
     password: str = Field(max_length=128)
@@ -78,6 +84,9 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
     processor = stream.DurableProcessor(ledger)
     lock = threading.Lock()
     app = FastAPI(title="PRECEPT")
+
+    proof = proofs.Proof(store, ledger, live)
+    breaker = proofs.BreakIt(store.root.parent / (store.root.name + "-demo"), Path(__file__).parent)
 
     # sign-in and roles (auth.py). The name that goes into every rule record is the signed-in
     # name, never a name in the request, so "the author cannot approve" is enforced here.
@@ -182,6 +191,54 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
                      user: str = Depends(need(*ANY))):
         return {"lines": ledger.recent(limit, before)}
 
+    @app.get("/results/{sequence_id}/certificate")
+    def certificate(sequence_id: int, user: str = Depends(need(*ANY))):
+        try:
+            return proof.certificate(sequence_id)
+        except StoreError as error:
+            raise HTTPException(404, str(error)) from error
+
+    @app.post("/challenge")
+    def challenge(batch: Batch, snapshot_id: str | None = None, user: str = Depends(need(*ANY))):
+        if len(batch.lines) > 200:
+            raise HTTPException(422, "challenge up to 200 lines at a time")
+        lines = [{"seq": i, **l.model_dump()} for i, l in enumerate(batch.lines, 1)]
+        return guarded(lambda: proof.challenge(lines, snapshot_id))
+
+    @app.get("/snapshots")
+    def snapshots(user: str = Depends(need(*ANY))):
+        return {"active": store.active(), "snapshots": store.snapshots()}
+
+    @app.post("/replay")
+    def replay(body: Replay, user: str = Depends(need(*ANY))):
+        return guarded(lambda: proof.replay(body.sequence_id, body.snapshot_id))
+
+    @app.get("/radar")
+    def radar(old: str, new: str, old_quarter: str | None = None, new_quarter: str | None = None,
+              impact: bool = False, user: str = Depends(need(*ANY))):
+        def run():
+            out = proof.radar(old, new, old_quarter, new_quarter)
+            if impact:
+                out["impact_on_recent_lines"] = proof.radar_impact(old, new)
+            return out
+        return guarded(run)
+
+    @app.get("/demo/attacks")
+    def demo_attacks(user: str = Depends(need(*ANY))):
+        return breaker.scenarios()
+
+    @app.post("/demo/reset")
+    def demo_reset(user: str = Depends(need(*ANY))):
+        breaker.reset()
+        return {"reset": True}
+
+    @app.post("/demo/attacks/{attack}")
+    def demo_attack(attack: str, user: str = Depends(need(*ANY))):
+        try:
+            return breaker.run(attack)
+        except StoreError as error:
+            raise HTTPException(404, str(error)) from error
+
     @app.post("/releases")
     def releases(release: Release, user: str = Depends(need("approver"))):
         folder = inbox / release.folder
@@ -191,7 +248,10 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
 
     @app.post("/snapshots/rollback")
     def rollback(user: str = Depends(need("approver"))):
-        return {"active_snapshot": guarded(lambda: live.rollback(user))}
+        bad = live.engine.snapshot_id
+        restored = guarded(lambda: live.rollback(user))
+        impact = proof.rollback_impact(bad, restored) if bad != restored else None
+        return {"active_snapshot": restored, "rolled_back_from": bad, "impact": impact}
 
     @app.post("/snapshots/{snapshot_id}/activate")
     def activate(snapshot_id: str, user: str = Depends(need("approver"))):

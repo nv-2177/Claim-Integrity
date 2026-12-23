@@ -63,7 +63,7 @@ $("loginForm").addEventListener("submit", async (event) => {
 function show(name) {
   document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== name));
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
-  ({ claims: loadLines, rules: loadRules, releases: loadReleases, evidence: loadAudit }[name] || (() => {}))();
+  ({ claims: loadLines, rules: loadRules, releases: loadReleases, evidence: loadAudit, proof: loadSnaps }[name] || (() => {}))();
 }
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
 const can = (role) => me && me.roles.includes(role);
@@ -102,7 +102,7 @@ function kv(obj) {
 async function trace(seq) {
   const r = await act(() => call("GET", "/results/" + seq));
   if (!r) return;
-  $("trace").hidden = false; $("traceSeq").textContent = seq;
+  $("trace").hidden = false; $("traceSeq").textContent = seq; $("getCert").dataset.seq = seq;
   const body = clear($("traceBody"));
   const now = r.current;
   body.append(el("p", {}, "Outcome: ", outcome(now.disposition), now.reason ? " — " + now.reason : "",
@@ -115,6 +115,15 @@ async function trace(seq) {
     for (const old of r.superseded) body.append(el("div", { class: "card" }, outcome(old.disposition), " under ", el("code", {}, old.snapshot_id || "")));
   }
 }
+
+$("getCert").addEventListener("click", async () => {
+  const seq = $("getCert").dataset.seq;
+  const c = await act(() => call("GET", `/results/${seq}/certificate`));
+  if (!c) return;
+  const link = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(c)], { type: "application/json" })), download: `certificate-${seq}.json` });
+  document.body.append(link); link.click(); link.remove();
+  say(`Certificate ${c.certificate_id.slice(0, 12)} saved. Check it with: python verify.py certificate-${seq}.json`, "good");
+});
 
 // rule studio --------------------------------------------------------------------
 $("draftBtn").addEventListener("click", async () => {
@@ -260,3 +269,118 @@ $("evGo").addEventListener("click", async () => {
 });
 
 if (token) act(enter).then((r) => { if (!r) signOut(); });
+
+// proof ----------------------------------------------------------------------------
+async function loadSnaps() {
+  const r = await act(() => call("GET", "/snapshots"));
+  if (!r) return;
+  for (const id of ["rpSnap", "rdOld", "rdNew"]) {
+    const sel = clear($(id));
+    for (const s of r.snapshots) sel.append(el("option", { value: s.snapshot_id }, s.snapshot_id + (s.snapshot_id === r.active ? " (active)" : "") + "  " + s.created_at));
+    sel.value = id === "rdOld" && r.snapshots.length > 1 ? r.snapshots[r.snapshots.length - 2].snapshot_id : r.active;
+  }
+}
+const side = (d) => el("div", {}, outcome(d.disposition), d.reason_code ? " " + d.reason_code : "",
+  ...d.edits.map((e) => el("div", { class: "note" }, `${e.kind} ${e.rule_id} ${e.quarter}.r${e.release}`)));
+$("chRun").addEventListener("click", async () => {
+  const lines = parseLines($("chText").value);
+  const r = await act(() => call("POST", "/challenge", { lines }));
+  if (!r) return;
+  clear($("chSummary")).append(el("b", { class: r.disagreements ? "bad" : "ok" }, r.disagreements ? `${r.disagreements} DISAGREEMENT(S)` : `Both engines agree on all ${r.lines} lines`),
+    " under snapshot ", el("code", {}, r.snapshot_id), ". ", r.note);
+  const body = clear($("chTable").tBodies[0]);
+  for (const x of r.rows) body.append(el("tr", {}, el("td", {}, `${x.line.code} units ${x.line.units} ${x.line.modifiers}`.trim()),
+    el("td", {}, side(x.fast)), el("td", {}, side(x.reference)), el("td", { class: x.agree ? "ok" : "bad" }, x.agree ? "yes" : "NO")));
+});
+$("rpRun").addEventListener("click", async () => {
+  const r = await act(() => call("POST", "/replay", { sequence_id: Number($("rpSeq").value), snapshot_id: $("rpSnap").value }));
+  if (!r) return;
+  clear($("rpOut")).append(kv({ line: r.seq, recorded_under: r.recorded.snapshot_id, recorded_outcome: r.recorded.disposition,
+    replayed_under: r.snapshot_id, replayed_outcome: r.replayed.disposition, outcome_changed: r.changed ? "YES" : "no" }),
+    ...r.replayed.edits.map((e) => kv(e)));
+});
+$("rdRun").addEventListener("click", async () => {
+  const q = new URLSearchParams({ old: $("rdOld").value, new: $("rdNew").value });
+  if ($("rdOq").value) q.set("old_quarter", $("rdOq").value);
+  if ($("rdNq").value) q.set("new_quarter", $("rdNq").value);
+  if ($("rdImpact").checked) q.set("impact", "true");
+  const r = await act(() => call("GET", "/radar?" + q));
+  if (!r) return;
+  const out = clear($("rdOut"));
+  out.append(el("p", {}, `${r.changed_tables} of ${r.tables.length} tables differ.`));
+  for (const t of r.tables) {
+    const card = el("div", { class: "card" }, el("b", {}, `${t.quarter} ${t.table} ${t.kind}: `),
+      t.identical ? "identical" : `release ${t.old_release} to ${t.new_release}: ${t.added} added, ${t.removed} removed, ${t.changed} changed` +
+        (t.kind === "mue" ? ` (${t.limit_raised} limits raised, ${t.limit_lowered} lowered)` : ` (${t.indicator_changed} indicators changed, ${t.ended_early} ended early)`));
+    if (!t.identical) card.append(el("pre", {}, pretty(t.examples)));
+    out.append(card);
+  }
+  if (r.impact_on_recent_lines) out.append(kv({ lines_checked: r.impact_on_recent_lines.lines_checked, would_change: r.impact_on_recent_lines.would_change }),
+    el("pre", {}, pretty(r.impact_on_recent_lines.changed)));
+});
+async function attack(id) {
+  const r = await act(() => call("POST", "/demo/attacks/" + id));
+  if (!r) return null;
+  $("brOut").append(el("div", { class: "card" }, el("b", { class: r.caught ? "ok" : "bad" }, r.caught ? "CAUGHT  " : "NOT CAUGHT  "), r.title, el("br"), r.how,
+    el("br"), el("span", { class: "note" }, r.real_store_untouched ? "Your real store was not touched." : "WARNING: the real store changed.")));
+  return r;
+}
+$("brReset").addEventListener("click", async () => { if (await act(() => call("POST", "/demo/reset"), "Demo store rebuilt")) clear($("brOut")); });
+$("brAll").addEventListener("click", async () => {
+  clear($("brOut"));
+  const list = await act(() => call("GET", "/demo/attacks"));
+  for (const a of list || []) await attack(a.id);
+});
+
+// guided demo --------------------------------------------------------------------------
+const STEPS = [
+  ["Send three lines: one over its unit limit, one pair that cannot be billed together, one clean line.", async () => {
+    const lines = parseLines("demo,1,dm1,p,2027-02-01,practitioner,Z4001,,9\ndemo,2,dm2,p,2027-02-01,practitioner,Z1001,,1\ndemo,3,dm2,p,2027-02-01,practitioner,Z1002,,1\ndemo,4,dm3,p,2027-02-01,practitioner,Z4001,,1");
+    const r = await call("POST", "/claims/stream", { lines });
+    return r.results.map((x) => `line ${x.sequence_id}: ${x.disposition}`).join("; ");
+  }],
+  ["Open a trace and download its decision certificate, then check it with verify.py.", async () => {
+    const seq = (await call("GET", "/lines?limit=3")).lines.map((l) => l.seq).sort((a, b) => a - b)[1];
+    await trace(seq); show("claims"); await trace(seq);
+    return `Trace of line ${seq} is open on the Claims tab. Click "Download decision certificate", then run: python verify.py certificate-${seq}.json`;
+  }],
+  ["Challenge: run those lines through both engines.", async () => {
+    show("proof"); $("chRun").click();
+    return "The Proof tab now shows the fast and reference engines side by side.";
+  }],
+  ["Draft a rule in plain words and save it.", async () => {
+    const d = await call("POST", "/rules/draft", { text: "Deny Z4001 over 1 units on practitioner claims" });
+    d.rule.rule_id = "DEMO-" + Math.floor(Math.random() * 9000 + 1000);
+    const r = await call("POST", "/rules", { rule: d.rule, drafted_from: "guided demo" });
+    window.demoRule = r;
+    return `Saved ${r.rule_id} version ${r.version} as a draft. It is not live.`;
+  }],
+  ["Run its generated tests, then simulate it on recent lines.", async () => {
+    const r = window.demoRule; const base = `/rules/${r.rule_id}/versions/${r.version}`;
+    const t = await call("POST", base + "/test", {});
+    const lines = (await call("GET", "/lines?limit=50")).lines.map((l) => Object.fromEntries(FIELDS.map((f) => [f, l[f]])));
+    const s = await call("POST", base + "/simulate", { lines });
+    return `${t.tests} generated tests, passed: ${t.passed}. Simulation: ${s.changed_lines} of ${s.lines} recent lines would change; CMS edits identical: ${s.cms_edits_identical}.`;
+  }],
+  ["Approval needs a second person: try approving it as yourself.", async () => {
+    const r = window.demoRule;
+    try { await call("POST", `/rules/${r.rule_id}/versions/${r.version}/approve`, {}); return "Approved (you are not its author, or someone else is signed in)."; }
+    catch (e) { return "Refused, as designed: " + e.message; }
+  }],
+  ["Break it: run every attack on the demo store.", async () => {
+    show("proof"); $("brAll").click(); return "Watch the Proof tab: each attack should say CAUGHT.";
+  }],
+  ["Reset: the demo store is rebuilt. Your rules and lines from this demo stay in the real store's history.", async () => {
+    await call("POST", "/demo/reset"); return "Demo store rebuilt.";
+  }],
+];
+$("dmStart").addEventListener("click", async () => {
+  await act(() => call("POST", "/demo/reset"));
+  const list = clear($("dmSteps")); clear($("dmOut"));
+  STEPS.forEach(([text, run], i) => {
+    const note = el("div", { class: "note" });
+    const b = el("button", { onclick: async () => { note.textContent = "…"; note.textContent = (await act(run)) ?? "failed: see the message above"; } }, "Do this step");
+    list.append(el("li", {}, text, " ", b, note));
+  });
+  say("Demo ready. Work down the list.", "good");
+});

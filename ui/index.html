@@ -15,6 +15,8 @@
     <button data-tab="sim">Simulator</button>
     <button data-tab="releases">Releases</button>
     <button data-tab="evidence">Evidence</button>
+    <button data-tab="proof">Proof</button>
+    <button data-tab="demo">Guided demo</button>
   </nav>
   <div id="who"></div>
 </header>
@@ -43,7 +45,8 @@
     <table id="lineTable"><thead><tr><th>Seq</th><th>Code</th><th>Date</th><th>Units</th><th>Outcome</th><th>Reason</th></tr></thead><tbody></tbody></table>
   </section>
   <section id="trace" hidden>
-    <h2>Trace for line <span id="traceSeq"></span></h2>
+    <h2>Trace for line <span id="traceSeq"></span> <button id="getCert">Download decision certificate</button></h2>
+    <p class="note">Check it anywhere with <code>python verify.py certificate.json</code>. Changing one byte fails.</p>
     <div id="traceBody"></div>
   </section>
 </main>
@@ -120,6 +123,53 @@
     <input id="evSeq" type="number" min="1" placeholder="sequence id">
     <button id="evGo">Show</button>
     <div id="evOut"></div>
+  </section>
+</main>
+<main id="proof" class="tab" hidden>
+  <section>
+    <h2>Judge challenge: two engines, side by side</h2>
+    <p class="note">The same lines go through the fast engine and the independent slow reference engine. Same format as Claims; up to 200 lines.</p>
+    <textarea id="chText" rows="5" spellcheck="false">c1,1,b1,p,2027-02-01,practitioner,Z4001,,9
+c1,2,b2,p,2027-02-01,practitioner,Z1001,,1
+c1,3,b2,p,2027-02-01,practitioner,Z1002,,1
+c1,4,b3,p,2027-02-01,practitioner,Z1003,,1
+c1,5,b3,p,2027-02-01,practitioner,Z1004,59,1</textarea>
+    <button id="chRun">Run both</button>
+    <p id="chSummary"></p>
+    <table id="chTable"><thead><tr><th>Line</th><th>Fast engine</th><th>Reference engine</th><th>Agree</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section>
+    <h2>Replay a stored line under any held release</h2>
+    <label>Sequence id <input id="rpSeq" type="number" min="1" size="6"></label>
+    <label>Snapshot <select id="rpSnap"></select></label>
+    <button id="rpRun">Replay</button>
+    <div id="rpOut"></div>
+  </section>
+  <section>
+    <h2>Quarter change radar</h2>
+    <label>Old snapshot <select id="rdOld"></select></label>
+    <label>New snapshot <select id="rdNew"></select></label>
+    <label>Old quarter <input id="rdOq" size="7" placeholder="optional"></label>
+    <label>New quarter <input id="rdNq" size="7" placeholder="optional"></label>
+    <label><input id="rdImpact" type="checkbox"> estimate impact on recent lines</label>
+    <button id="rdRun">Compare</button>
+    <div id="rdOut"></div>
+  </section>
+  <section>
+    <h2>Break it</h2>
+    <p class="note">Each attack runs on a copy of a separate demo store. Your real store is never opened for writing, and the screen says so.</p>
+    <button id="brReset">Reset the demo store</button> <button id="brAll">Run every attack</button>
+    <div id="brOut"></div>
+  </section>
+</main>
+
+<main id="demo" class="tab" hidden>
+  <section>
+    <h2>Guided demo</h2>
+    <p class="note">Five minutes, on made-up data. Each step does something real and shows the result. Reset puts the demo back to the start.</p>
+    <button id="dmStart">Start / reset the demo</button>
+    <ol id="dmSteps"></ol>
+    <div id="dmOut"></div>
   </section>
 </main>
 <script src="/ui/app.js"></script>
