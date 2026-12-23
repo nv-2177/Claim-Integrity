@@ -1,0 +1,44 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements.txt -r requirements-dev.txt
+      - run: python -m playwright install --with-deps chromium
+      - name: "Tests with coverage (fails under 90%)"
+        run: python -m coverage run -m pytest -q -p no:cacheprovider && python -m coverage report
+      - name: "Release check (draft mode: cases are not reviewed yet)"
+        run: python check.py --draft
+      - name: "Benchmark smoke test (100k lines, made-up data, must finish under 60 s)"
+        run: python bench.py --lines 100000 --runs 1 --out /tmp/bench.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: .coverage
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t precept .
+      - name: Start it, sign in, check a certificate
+        run: |
+          docker run -d --name p -p 8000:8000 -e PRECEPT_SAMPLE=1 -e PRECEPT_ADMIN_USER=alice -e PRECEPT_PASSWORD='a long enough password' precept
+          for i in $(seq 1 40); do curl -sf localhost:8000/health && break; sleep 1; done
+          curl -sf localhost:8000/health
+          T=$(curl -s -XPOST localhost:8000/auth/login -H 'content-type: application/json' -d '{"user":"alice","password":"a long enough password"}' | python3 -c "import sys,json;print(json.load(sys.stdin)['token'])")
+          curl -sf -XPOST localhost:8000/claims/stream -H 'content-type: application/json' -d '{"lines":[{"claim_id":"c","line_id":"1","beneficiary":"b","provider":"p","dos":"2027-02-01","source":"practitioner","code":"Z4001","modifiers":"","units":"9"}]}'
+          curl -sf localhost:8000/results/1/certificate -H "Authorization: Bearer $T" -o cert.json
+          python3 verify.py cert.json
