@@ -270,23 +270,33 @@ def reload_proof(work: Path, lines: int = 1_000_000, reloads: int = 20, ptp_rows
     for t in threads:
         t.start()
     pauses, durations, used, ended = [], [], [], begin
+    passes, number = 0, 0
     try:
-        for number, batch in enumerate(batches):
-            due = begin + number * interval
-            time.sleep(max(0, due - time.perf_counter()))
-            started = time.perf_counter()
-            pauses.append(started - max(due, ended))
-            engine = live.engine  # pinned for the whole batch
-            stream.write_batch(out, number, *stream.decide(engine, batch))
-            ended = time.perf_counter()
-            durations.append(ended - started)
-            used.append(engine.snapshot_id)
+        while True:  # full speed repeats the stream (new sequence ids) until enough reloads happened
+            shift = passes * lines
+            for batch in batches:
+                batch = batch.with_columns(sequence_id=pl.col("sequence_id") + shift) if shift else batch
+                due = begin + number * interval
+                time.sleep(max(0, due - time.perf_counter()))
+                started = time.perf_counter()
+                pauses.append(started - max(due, ended))
+                engine = live.engine  # pinned for the whole batch
+                stream.write_batch(out, number, *stream.decide(engine, batch))
+                ended = time.perf_counter()
+                durations.append(ended - started)
+                used.append(engine.snapshot_id)
+                number += 1
+            passes += 1
+            if not full_speed or len(swaps) >= reloads:
+                break
         finished = ended - begin
     finally:
         done.set()
         threads[0].join()
         stop.set()
         threads[1].join()
+    if passes > 1:
+        frame = pl.concat([frame.with_columns(sequence_id=pl.col("sequence_id") + p * lines) for p in range(passes)])
     results, edits = stream.read_output(out), stream.read_output(out, "edits")
     dos = frame.select("sequence_id", quarter_of_dos=pl.col("dos").str.slice(0, 4) + "Q" + (
         (pl.col("dos").str.slice(4, 2).cast(pl.Int32) + 2) // 3).cast(pl.String))
@@ -295,7 +305,7 @@ def reload_proof(work: Path, lines: int = 1_000_000, reloads: int = 20, ptp_rows
                 for p in out.glob("results-*.parquet"))
     return {
         **stream.reconcile(frame, results),
-        "batches": len(batches), "run_s": round(finished, 2), "offered_batch_interval_s": interval,
+        "batches": number, "passes": passes, "run_s": round(finished, 2), "offered_batch_interval_s": interval,
         "reloads_completed": len(swaps), "reloads_during_run": sum(s["done_at"] <= finished for s in swaps),
         "corrupt_refused_and_active_unchanged": len(refused) == 1 and refused[0][1],
         "snapshots_used_by_batches": len(set(used)), "batches_with_mixed_snapshots": mixed,
@@ -357,7 +367,7 @@ def main() -> int:
         Path(out).write_text(json.dumps(report, indent=1))
         print(json.dumps(report, indent=1))
         restarted = report["kill_restart"]
-        ok = (reload_passed(report["reload"], 2, at_least=True) if args.full_speed
+        ok = (reload_passed(report["reload"], 20, at_least=True) if args.full_speed
               else reload_passed(report["reload"], 20)) and restarted["lost"] == restarted["duplicated"] == 0
         print("reload proof:", "PASS" if ok else "FAIL")
         return 0 if ok else 1
