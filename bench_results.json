@@ -30,29 +30,29 @@
  },
  "cold": {
   "load_s": {
-   "median": 0.278,
-   "worst": 0.355
+   "median": 0.294,
+   "worst": 0.387
   },
   "matching_s": {
-   "median": 2.842,
-   "worst": 2.881
+   "median": 3.143,
+   "worst": 3.366
   },
   "end_to_end_s": {
-   "median": 3.308,
-   "worst": 3.539
+   "median": 3.669,
+   "worst": 3.872
   }
  },
  "warm": {
   "matching_s": {
-   "median": 2.81,
-   "worst": 2.845
+   "median": 3.063,
+   "worst": 3.2
   },
   "end_to_end_s": {
-   "median": 2.992,
-   "worst": 3.051
+   "median": 3.278,
+   "worst": 3.446
   }
  },
- "peak_memory_mb": 1564,
+ "peak_memory_mb": 1548,
  "edit_rates": {
   "injected_mue": {
    "lines": 2835,

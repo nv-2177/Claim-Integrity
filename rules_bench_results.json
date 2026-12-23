@@ -12,37 +12,37 @@
   "BYPASS": 11781
  },
  "snapshot": "S-573b4d591983",
- "gates_seconds": 140.1,
+ "gates_seconds": 145.6,
  "gate_seconds_by_step": {
   "create": 0.3,
-  "test": 6.8,
+  "test": 7.6,
   "approve": 1.4,
-  "simulate": 131.7
+  "simulate": 136.3
  },
  "engine_build_s": 0.15,
  "with_rules": {
-  "median": 3.522,
-  "worst": 3.539,
-  "matching_median_s": 3.286
+  "median": 3.956,
+  "worst": 4.156,
+  "matching_median_s": 3.722
  },
- "without_rules_end_to_end_s": 3.137,
+ "without_rules_end_to_end_s": 3.339,
  "accuracy_on_benchmarked_path": {
   "lines_checked": 12049,
   "disagreements": 0
  },
- "peak_memory_mb": 3075,
+ "peak_memory_mb": 3131,
  "cold_with_rules": {
   "load_s": {
-   "median": 0.214,
-   "worst": 0.327
+   "median": 0.222,
+   "worst": 0.306
   },
   "matching_s": {
-   "median": 3.478,
-   "worst": 3.624
+   "median": 3.554,
+   "worst": 3.885
   },
   "end_to_end_s": {
-   "median": 3.893,
-   "worst": 4.243
+   "median": 4.154,
+   "worst": 4.289
   }
  }
 }
