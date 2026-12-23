@@ -506,3 +506,106 @@ def test_simulating_a_new_version_compares_it_with_the_live_one(world):
     report = book.simulate(rule_id, v2, frame(rows), "alice")
     assert report["transitions"] == {"DENY -> PAY": 2}  # units 3 and 4 are no longer caught
     assert report["outcomes_weaker_than_cms"] == 0 and report["cms_edits_identical"]
+
+
+# plain-language drafting ------------------------------------------------------------------
+
+import assistant  # noqa: E402
+import httpx  # noqa: E402
+
+SENTENCES = [
+    ("Deny code Z9001 when units exceed 8",
+     dict(action="DENY", codes=["Z9001"], min_units=9)),
+    ("Flag claims for provider P123 with modifier 59",
+     dict(action="REVIEW", providers=["P123"], modifiers_any=["59"])),
+    ("Deny 99213 on outpatient claims unless modifier 25 is present",
+     dict(action="DENY", codes=["99213"], sources=["outpatient"], modifiers_none=["25"])),
+    ("Review codes 99202-99215 for practitioner claims after 2027-01-01",
+     dict(action="REVIEW", codes=["99202-99215"], sources=["practitioner"], effective_from="2027-01-02")),
+    ("Reject Z9002 with at least 3 units between 2026-10-01 and 2026-12-31",
+     dict(action="DENY", codes=["Z9002"], min_units=3, effective_from="2026-10-01", effective_to="2026-12-31")),
+    ("Block DME claims for Z9003 with no more than 2 units before 2027-02-01",
+     dict(action="DENY", codes=["Z9003"], sources=["dme"], max_units=2, effective_to="2027-01-31")),
+    ("Hold Z9004 or Z9005 in 2027Q1 with modifier XS or 59",
+     dict(action="REVIEW", codes=["Z9004", "Z9005"], modifiers_any=["XS", "59"], effective_from="2027-01-01", effective_to="2027-03-31")),
+]
+
+
+@pytest.mark.parametrize("text, want", SENTENCES, ids=[s[0][:30] for s in SENTENCES])
+def test_offline_templates_understand_common_sentences(text, want):
+    d = assistant.draft_offline(text)
+    assert d.how == "template" and not d.problems
+    for key, value in want.items():
+        assert d.rule[key] == value, (key, d.rule)
+    assert R.parse_rule(d.rule).action == want["action"]
+
+
+def test_unused_words_and_missing_pieces_are_reported_not_ignored():
+    d = assistant.draft_offline("Deny things on Tuesdays")
+    assert "no code" in " ".join(d.questions).lower() or "every code" in " ".join(d.questions).lower()
+    assert "tuesdays" in [w.lower() for w in d.unused] and "things" in [w.lower() for w in d.unused]
+    only_code = assistant.draft_offline("Review Z9001")
+    assert any("only a code" in q for q in only_code.questions)
+    no_action = assistant.draft_offline("Z9001 over 4 units")
+    assert no_action.rule["action"] == "REVIEW" and any("No action" in q for q in no_action.questions)
+
+
+def test_drafts_round_trip_through_plain_language():
+    rng = random.Random(4)
+    for n in range(60):
+        data = random_rule(rng, n)
+        data["rule_id"] = f"RT-{n}"
+        rule = R.parse_rule(data, 1)
+        again = assistant.draft_offline(R.describe(rule))
+        back = R.parse_rule({**again.rule, "rule_id": rule.rule_id, "citation": "x"}, 1)
+        for field in ("action", "codes", "sources", "providers", "modifiers_any", "modifiers_none", "min_units", "max_units",
+                      "effective_from", "effective_to"):
+            assert sorted(getattr(back, field) or ()) == sorted(getattr(rule, field) or ()) if isinstance(getattr(rule, field), tuple) \
+                else getattr(back, field) == getattr(rule, field), (field, R.describe(rule), again.rule)
+        assert not again.unused, (R.describe(rule), again.unused)
+
+
+def llm(handler):
+    return httpx.MockTransport(handler)
+
+
+def reply(rule: dict):
+    return lambda request: httpx.Response(200, json={"content": [{"type": "text", "text": "Here: " + json.dumps(rule)}]})
+
+
+import json  # noqa: E402
+
+
+def test_llm_route_validates_the_answer_and_sends_only_the_sentence(monkeypatch):
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        seen["key"] = request.headers["x-api-key"]
+        return httpx.Response(200, json={"content": [{"type": "text", "text": json.dumps(
+            {"rule_id": "LLM-1", "codes": ["Z9001"], "min_units": 4, "action": "DENY"})}]})
+    d = assistant.draft_with_llm("Deny Z9001 over 3 units", llm(handler), key="test-key")
+    assert d.how == "llm" and d.rule["min_units"] == 4 and d.rule["action"] == "DENY" and not d.problems
+    assert seen["key"] == "test-key"
+    sent = json.dumps(seen["body"])
+    assert "Deny Z9001 over 3 units" in sent and "sample" not in sent.lower() and "PTP" not in sent
+    assert seen["body"]["messages"][0]["content"].startswith("Turn this sentence into a rule:")
+
+
+def test_llm_cannot_make_a_rule_that_pays_and_bad_answers_fall_back(monkeypatch):
+    d = assistant.draft_with_llm("x", llm(reply({"rule_id": "LLM-2", "codes": ["Z9001"], "action": "PAY"})), key="k")
+    assert d.rule["action"] == "REVIEW"
+    for bad in (httpx.Response(500), httpx.Response(200, json={"content": [{"type": "text", "text": "no json"}]}),
+                httpx.Response(200, json={"content": [{"type": "text", "text": '{"codes": ["bad"], "rule_id": "LLM-3"}'}]}),
+                httpx.Response(200, json={"oops": 1})):
+        assert assistant.draft_with_llm("x", llm(lambda r, b=bad: b), key="k") is None
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    assert assistant.draft_with_llm("Deny Z9001") is None
+    d = assistant.draft("Deny Z9001 over 3 units", transport=llm(lambda r: httpx.Response(500)))
+    assert d.how == "template" and d.rule["min_units"] == 4
+
+
+def test_draft_input_limits():
+    for bad in ("", "   ", "x" * 1001, None):
+        with pytest.raises(R.RuleError):
+            assistant.draft(bad)
