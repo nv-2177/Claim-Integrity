@@ -11,7 +11,7 @@ from datetime import date
 
 import numpy as np
 
-from schemas import ClaimLine, Disposition, EditHit, EditType, Quarantine, Result, TableType
+from schemas import ClaimLine, Disposition, EditHit, EditType, NotEvaluable, Quarantine, Result, TableType
 
 ANATOMIC = {"E1", "E2", "E3", "E4", "FA", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9",
             "TA", "T1", "T2", "T3", "T4", "T5", "T6", "T7", "T8", "T9",
@@ -85,7 +85,7 @@ def validate(line: ClaimLine, tables: Tables):
         return Quarantine.BAD_DATE, None
     quarter = f"{day.year}Q{(day.month - 1) // 3 + 1}"
     if not tables.has(quarter, TABLE_OF[source]):
-        return Quarantine.NO_QUARTER, None
+        return NotEvaluable.NO_QUARTER, None
     modifiers &= LISTED
     if not _is_em(code, tables.synthetic):
         keep = {"25", "27"} if code == "G0463" and TABLE_OF[source] == "OPH" else set()  # D-12 addendum
@@ -171,7 +171,7 @@ def judge_group(lines: list[dict], tables: Tables) -> dict[int, tuple]:
     for line in lines:
         kinds = {e.edit_type for e in edits[line["seq"]]}
         disposition = (Disposition.DENY if kinds & {EditType.PTP, EditType.MUE}
-                       else Disposition.FLAG if EditType.PTP_CYCLE in kinds else Disposition.PAY)
+                       else Disposition.NOT_EVALUABLE if EditType.PTP_CYCLE in kinds else Disposition.PAY)
         out[line["seq"]] = (disposition, edits[line["seq"]])
     return out
 
@@ -182,12 +182,15 @@ def evaluate(snapshot, lines: list[ClaimLine]) -> list[Result]:
     for line in lines:
         reason, clean = validate(line, tables)
         if reason:
-            results[line.sequence_id] = Result(line.sequence_id, Disposition.QUARANTINE, (),
+            results[line.sequence_id] = Result(line.sequence_id, Disposition.NOT_EVALUABLE
+                                               if isinstance(reason, NotEvaluable) else Disposition.QUARANTINED, (),
                                                snapshot.snapshot_id, reason)
         else:
             groups[clean["group"]].append(clean)
     for group in groups.values():
         for seq, (disposition, edits) in judge_group(group, tables).items():
             ordered = tuple(sorted(edits, key=lambda e: (e.edit_type.value, e.rule_id)))
-            results[seq] = Result(seq, disposition, ordered, snapshot.snapshot_id)
+            looped = disposition == Disposition.NOT_EVALUABLE
+            results[seq] = Result(seq, disposition, ordered, snapshot.snapshot_id,
+                                  NotEvaluable.EDIT_LOOP if looped else None)
     return [results[line.sequence_id] for line in lines]

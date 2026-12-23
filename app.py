@@ -96,7 +96,8 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
             for result in results.iter_rows(named=True):
                 seq = result["sequence_id"]
                 no_mue = result.pop("no_mue")
-                record = {**result, "edits": fired.get(seq, []), "reason": REASONS.get(result["quarantine"]),
+                record = {**result, "reason_code": result["reason"], "edits": fired.get(seq, []),
+                          "reason": REASONS.get(result["reason"]),
                           "notes": [f"no published MUE for {codes[seq]}"] if no_mue else []}
                 rows.append(record)
                 version, disposition, sig = processor.pending[seq]

@@ -38,6 +38,9 @@ def as_frame(rows: list[dict]) -> pl.DataFrame:
     return pl.DataFrame(data, schema={**{c: pl.String for c in COLUMNS}, "sequence_id": pl.Int64})
 
 
+UNDECIDED = ("QUARANTINED", "NOT_EVALUABLE")  # outcomes that carry a reason instead of edits
+
+
 def as_lines(rows: list[dict]) -> list[ClaimLine]:
     return [ClaimLine(r["claim_id"], r["line_id"], r["beneficiary"], r["provider"], r["dos"],
                       r["source"], r["code"], tuple(r["modifiers"].split()), str(r["units"]), seq)
@@ -50,12 +53,12 @@ def run_engine(snapshot, rows):
     edits = defaultdict(set)
     for e in outcome.edits.iter_rows(named=True):
         edits[e["sequence_id"]].add((e["kind"], e["rule_id"], f"{e['quarter']}.r{e['release']}"))
-    return {r["sequence_id"]: (r["disposition"], r["quarantine"] or "", edits[r["sequence_id"]])
+    return {r["sequence_id"]: (r["disposition"], r["reason"] or "", edits[r["sequence_id"]])
             for r in outcome.results.iter_rows(named=True)}
 
 
 def run_reference(snapshot, rows):
-    return {r.sequence_id: (r.disposition.value, r.quarantine_reason.value if r.quarantine_reason else "",
+    return {r.sequence_id: (r.disposition.value, r.reason.value if r.reason else "",
                             {(e.edit_type.value, e.rule_id, f"{e.quarter}.r{e.release}") for e in r.edits})
             for r in reference.evaluate(snapshot, as_lines(rows))}
 
@@ -90,18 +93,18 @@ def score(snapshot, rows: list[dict], run) -> tuple[dict, list[str]]:
             for text in filter(None, line["expected_edits"].split(";")):
                 kind, ref = text.split(":")
                 wanted.add((kind, *ref.split("@")))
-            expect = (line["expected_disposition"], line["expected_quarantine"])
+            expect = (line["expected_disposition"], line["expected_reason"])
             actual = (disposition, quarantine)
             expected_items = {(e, expect[0]) for e in wanted}
             actual_items = {(e, actual[0]) for e in fired}
-            if expect[0] == "QUARANTINE":
-                expected_items.add((("QUARANTINE", expect[1], ""), expect[0]))
-            if quarantine:
-                actual_items.add((("QUARANTINE", quarantine, ""), disposition))
+            if expect[0] in UNDECIDED:
+                expected_items.add(((expect[0], expect[1], ""), expect[0]))
+            if disposition in UNDECIDED:
+                actual_items.add(((disposition, quarantine, ""), disposition))
             for slot, items in enumerate((expected_items & actual_items, actual_items - expected_items,
                                           expected_items - actual_items)):
                 for (kind, rule, version), _ in items:
-                    bucket = rule if kind == "QUARANTINE" else kinds.get((rule, version), "?")
+                    bucket = rule if kind in UNDECIDED else kinds.get((rule, version), "?")
                     counts[kind, bucket][slot] += 1
             if expected_items != actual_items or expect != actual:
                 detail = "" if line["set"] == "B" else f" expected {expect[0]} {sorted(wanted)} got {disposition} {sorted(fired)}"

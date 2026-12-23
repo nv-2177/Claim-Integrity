@@ -93,7 +93,7 @@ def mue_rows() -> list[dict]:
 
 FIELDS = ["case_id", "set", "title", "decisions", "line_no", "claim_id", "line_id",
           "beneficiary", "provider", "dos", "source", "code", "modifiers", "units",
-          "expected_disposition", "expected_edits", "expected_quarantine", "author", "reviewer"]
+          "expected_disposition", "expected_edits", "expected_reason", "author", "reviewer"]
 cases: list[list[dict]] = []
 _count = {"A": 0, "C": 0}
 
@@ -138,7 +138,7 @@ def case(test_set, title, decisions, *lines, dos=D, source="practitioner"):
             beneficiary=ln.get("bene", "B1"), provider=ln.get("prov", "P1"), dos=ldos,
             source=ln.get("source", source), code=ln["code"], modifiers=ln["modifiers"],
             units=ln["units"], expected_disposition=ln["exp"], expected_edits=edits,
-            expected_quarantine=ln["q"], author="ai-draft", reviewer=""))
+            expected_reason=ln["q"], author="ai-draft", reviewer=""))
     cases.append(rows)
 
 
@@ -316,8 +316,8 @@ def build_eligibility() -> None:
 
     ab, bc, ca = ("Z1031", "Z1032"), ("Z1032", "Z1033"), ("Z1033", "Z1031")
     case("A", "three-code loop is flagged for review", "D-29",
-         L("Z1031", exp="FLAG", edits=(cycle(*ca),)), L("Z1032", exp="FLAG", edits=(cycle(*ab),)),
-         L("Z1033", exp="FLAG", edits=(cycle(*bc),)))
+         L("Z1031", exp="NOT_EVALUABLE", q="EDIT_LOOP", edits=(cycle(*ca),)), L("Z1032", exp="NOT_EVALUABLE", q="EDIT_LOOP", edits=(cycle(*ab),)),
+         L("Z1033", exp="NOT_EVALUABLE", q="EDIT_LOOP", edits=(cycle(*bc),)))
     case("A", "loop broken by a bypass resolves", "D-29 D-16 D-11",
          L("Z1031", exp="DENY", edits=(deny(*ca),)),
          L("Z1032", "59"), L("Z1033", edits=(bypass(*bc),)))
@@ -334,7 +334,7 @@ def build_c() -> None:
         kw = {k: change.pop(k) for k in ("bene", "prov", "claim", "line", "dos", "source") if k in change}
         line.update(change)
         case("C", title, decisions, L("Z1001"),
-             L(line["code"], line["mods"], line["units"], exp="QUARANTINE", q=reason, **kw))
+             L(line["code"], line["mods"], line["units"], exp="NOT_EVALUABLE" if reason == "NO_QUARTER" else "QUARANTINED", q=reason, **kw))
 
     for units in ("0", "-1", "1.5", "", "abc", "1e3", "NaN", "100000"):
         bad(f"units {units!r}", "MISSING_FIELD" if units == "" else "BAD_UNITS", units=units)
@@ -355,9 +355,9 @@ def build_c() -> None:
     bad("two faults report the first in order", "BAD_CODE", code="Z1", units="0")
 
     case("C", "quarantined column one cannot deny", "D-21",
-         L("Z1001", units="0", exp="QUARANTINE", q="BAD_UNITS"), L("Z1002"))
+         L("Z1001", units="0", exp="QUARANTINED", q="BAD_UNITS"), L("Z1002"))
     case("C", "quarantined units not summed", "D-21",
-         L("Z4002", units=2), L("Z4002", units="-5", exp="QUARANTINE", q="BAD_UNITS"))
+         L("Z4002", units=2), L("Z4002", units="-5", exp="QUARANTINED", q="BAD_UNITS"))
 
     d2 = (deny("Z1001", "Z1002"),)
     case("C", "lower-case code and source are normalised", "D-22", L("z1001"),

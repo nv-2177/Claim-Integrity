@@ -25,7 +25,7 @@ PTP_SECTION = "NCCI Policy Manual Ch. I, Section E (modifiers, indicators)"
 MUE_SECTION = "NCCI Policy Manual Ch. I, Section V (MUEs)"
 FIELDS = ["case_id", "set", "title", "decisions", "line_no", "claim_id", "line_id",
           "beneficiary", "provider", "dos", "source", "code", "modifiers", "units",
-          "expected_disposition", "expected_edits", "expected_quarantine", "author",
+          "expected_disposition", "expected_edits", "expected_reason", "author",
           "reviewer", "source_file", "row_number", "manual_section"]
 
 
@@ -100,7 +100,7 @@ def build(root: Path) -> list[dict]:
                 case_id=cid, set="B", title=title, decisions="", line_no=n, claim_id=f"{cid}-C1",
                 line_id=n, beneficiary="B1", provider="P1", dos=dos.isoformat(),
                 source=SOURCES[table], code=code, modifiers=mods, units=units,
-                expected_disposition=disposition, expected_edits=edits, expected_quarantine="",
+                expected_disposition=disposition, expected_edits=edits, expected_reason="",
                 author="script", reviewer="", source_file=f"{q}/{path.parent.name}/{path.name}",
                 row_number=number, manual_section=section))
 

@@ -31,7 +31,7 @@ G0463_MASK = BIT["25"] | BIT["27"]  # D-12 addendum: G0463 on hospital outpatien
 
 @dataclass
 class Outcome:
-    results: pl.DataFrame  # sequence_id, disposition, quarantine
+    results: pl.DataFrame  # sequence_id, disposition, reason, no_mue
     edits: pl.DataFrame    # sequence_id, kind, rule_id, quarter, release, other_sequence_id, reviewable
     snapshot_id: str
 
@@ -270,13 +270,19 @@ class Engine:
         fired = pl.concat([e for e in edits if e.height] or [_EMPTY]).sort("sequence_id", "kind", "rule_id")
         flags = fired.group_by("sequence_id").agg(
             deny=pl.col("kind").is_in(["PTP", "MUE"]).any(), loop=(pl.col("kind") == "CYCLE").any())
+        no_quarter = pl.col("quarantine") == "NO_QUARTER"
         results = (prepared.select("sequence_id", "quarantine")
                    .join(flags, on="sequence_id", how="left", maintain_order="left")
                    .join(no_mue, on="sequence_id", how="left", maintain_order="left")
-                   .select("sequence_id", "quarantine", pl.col("no_mue").fill_null(False), disposition=(
-                       pl.when(pl.col("quarantine").is_not_null()).then(pl.lit("QUARANTINE"))
+                   .select("sequence_id", pl.col("no_mue").fill_null(False),
+                           reason=pl.when(pl.col("quarantine").is_not_null()).then(pl.col("quarantine"))
+                           .when(~pl.col("deny").fill_null(False) & pl.col("loop").fill_null(False))
+                           .then(pl.lit("EDIT_LOOP")),
+                           disposition=(
+                       pl.when(no_quarter).then(pl.lit("NOT_EVALUABLE"))
+                       .when(pl.col("quarantine").is_not_null()).then(pl.lit("QUARANTINED"))
                        .when(pl.col("deny")).then(pl.lit("DENY"))
-                       .when(pl.col("loop")).then(pl.lit("FLAG")).otherwise(pl.lit("PAY")))))
+                       .when(pl.col("loop")).then(pl.lit("NOT_EVALUABLE")).otherwise(pl.lit("PAY")))))
         return Outcome(results, fired, self.snapshot_id)
 
     def _meta(self, a: dict, rows: np.ndarray, kind: str) -> pl.DataFrame:
@@ -333,7 +339,8 @@ REASONS = {
     "BAD_CODE": "the procedure code is not a valid code", "BAD_MODIFIER": "the modifiers are not valid",
     "BAD_UNITS": "units are not a whole number from 1 to 99999",
     "BAD_DATE": "the date of service is not a real date",
-    "NO_QUARTER": "no table is loaded for this date of service and claim source",
+    "NO_QUARTER": "no table is held for this date of service and claim source, so the line cannot be evaluated",
+    "EDIT_LOOP": "the edits among these lines form a loop (D-29), so the line cannot be evaluated; review by hand",
 }
 
 

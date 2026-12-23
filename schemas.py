@@ -23,8 +23,8 @@ class TableType(str, Enum):
 class Disposition(str, Enum):
     PAY = "PAY"
     DENY = "DENY"
-    FLAG = "FLAG"
-    QUARANTINE = "QUARANTINE"
+    NOT_EVALUABLE = "NOT_EVALUABLE"  # a valid line the engine cannot decide: see its reason
+    QUARANTINED = "QUARANTINED"      # invalid input only
 
 
 class EditType(str, Enum):
@@ -43,7 +43,12 @@ class Quarantine(str, Enum):
     BAD_MODIFIER = "BAD_MODIFIER"
     BAD_UNITS = "BAD_UNITS"
     BAD_DATE = "BAD_DATE"
+
+
+class NotEvaluable(str, Enum):
+    """Why a valid line cannot be decided (DATA.md D-20, D-29)."""
     NO_QUARTER = "NO_QUARTER"
+    EDIT_LOOP = "EDIT_LOOP"
 
 
 class RuleState(str, Enum):
@@ -110,7 +115,7 @@ class Result:
     disposition: Disposition
     edits: tuple[EditHit, ...]
     snapshot_id: str
-    quarantine_reason: Quarantine | None = None
+    reason: Quarantine | NotEvaluable | None = None
     pairs_checked: tuple[tuple[str, str], ...] = ()
     version: int = 1
     supersedes: int | None = None

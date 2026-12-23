@@ -109,16 +109,16 @@ def test_non_ascii_lookalikes_are_quarantined(store, field, value, reason):
     from schemas import ClaimLine
     r = row(code=value if field == "code" else "Z1004", units="1", mods=value if field == "mods" else "")
     out = _engine(store).run(_frame([r])).results
-    assert out["quarantine"][0] == reason
+    assert out["reason"][0] == reason
     ref = reference.evaluate(store.load(store.active()), [ClaimLine(
         r["claim_id"], r["line_id"], r["beneficiary"], r["provider"], r["dos"], r["source"], r["code"],
         tuple(r["modifiers"].split()), r["units"], 1)])[0]
-    assert (ref.quarantine_reason.value if ref.quarantine_reason else None) == reason
+    assert (ref.reason.value if ref.reason else None) == reason
 
 
 def test_lookalike_modifier_cannot_bypass_an_edit(store):
     out = _engine(store).run(_frame([row("Z1003", "1"), row("Z1004", "1", mods="xſ", line_id="2")])).results
-    assert out["quarantine"].to_list() == [None, "BAD_MODIFIER"]
+    assert out["reason"].to_list() == [None, "BAD_MODIFIER"]
 
 
 # 4. a snapshot's body must match its id; the audit chain can be keyed
@@ -252,7 +252,7 @@ def test_lone_surrogate_is_a_client_error_not_a_500(tmp_path, store):
 # 15. year 0000 is a bad date in both engines
 def test_year_zero_is_bad_date(store):
     out = _engine(store).run(_frame([row(dos="0000-01-01")])).results
-    assert out["quarantine"][0] == "BAD_DATE"
+    assert out["reason"][0] == "BAD_DATE"
 
 
 def test_adjustment_of_an_earlier_line_keeps_its_notes(tmp_path, store):
@@ -352,7 +352,7 @@ def test_real_em_ranges_decide_whether_25_57_24_27_count(tmp_path, modifier):
 def test_y_codes_are_em_only_in_sample_data(tmp_path, store):
     assert store.load(store.active()).synthetic
     out = _engine(store).run(_frame([row("Z1013", "1", line_id="1"), row("Y1001", "1", line_id="2", mods="25")]))
-    assert out.results["quarantine"].to_list() == [None, None]
+    assert out.results["reason"].to_list() == [None, None]
     real = _real_store(tmp_path, ["Y1001"])
     assert not real.load(real.active()).synthetic
 
@@ -412,3 +412,30 @@ def test_g0463_is_em_for_25_and_27_on_outpatient_lines_only(tmp_path, source, mo
         r["claim_id"], r["line_id"], r["beneficiary"], r["provider"], r["dos"], r["source"], r["code"],
         tuple(r["modifiers"].split()), r["units"], i + 1) for i, r in enumerate(rows)])[1].disposition.value
     assert got == want == expected
+
+
+# 3. outcomes: PAY, DENY, NOT_EVALUABLE, QUARANTINED
+def test_four_outcomes_and_their_reasons(tmp_path, store):
+    client = _client(tmp_path, store)
+    loop = [row(c, "1", ben="loop", line_id=str(i)) for i, c in enumerate(("Z1031", "Z1032", "Z1033"))]
+    rows = (loop + [row("Z9999", "1", ben="ok"), row("Z4001", "9", ben="den"),
+                    row("Z1001", "1", ben="old", dos="2026-06-30"), row("Z1001", "0", ben="bad")])
+    got = client.post("/claims/stream", json={"lines": rows}).json()["results"]
+    seen = [(r["disposition"], r["reason_code"]) for r in got]
+    assert seen == [("NOT_EVALUABLE", "EDIT_LOOP")] * 3 + [("PAY", None), ("DENY", None),
+                                                           ("NOT_EVALUABLE", "NO_QUARTER"), ("QUARANTINED", "BAD_UNITS")]
+    assert "loop" in got[0]["reason"] and "held" in got[5]["reason"]
+
+
+def test_quarantined_is_only_invalid_input(store):
+    import random
+    pool = dict(code=["Z1001", "Z1031", "bad", "Z4001", ""], dos=["2027-02-01", "2026-06-30", "x"],
+                units=["1", "0", "9"], source=["practitioner", "nope"])
+    random.seed(3)
+    rows = [row(**{k: random.choice(v) for k, v in pool.items()}, ben=str(i % 4), line_id=str(i)) for i in range(300)]
+    out = _engine(store).run(_frame(rows)).results
+    invalid = {"MISSING_FIELD", "BAD_SOURCE", "BAD_CODE", "BAD_MODIFIER", "BAD_UNITS", "BAD_DATE"}
+    for d, r in out.select("disposition", "reason").iter_rows():
+        assert d in {"PAY", "DENY", "NOT_EVALUABLE", "QUARANTINED"}
+        assert (d == "QUARANTINED") == (r in invalid)
+        assert (d == "NOT_EVALUABLE") == (r in {"NO_QUARTER", "EDIT_LOOP"})

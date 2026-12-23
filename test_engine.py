@@ -97,11 +97,12 @@ def test_expected_edits_point_at_real_rows():
 def test_disposition_matches_edits():
     for r in GOLD:
         denying = [e for e in r["expected_edits"].split(";") if e.startswith(("PTP:", "MUE:"))]
-        if r["expected_disposition"] == "QUARANTINE":
-            assert r["expected_quarantine"] and not r["expected_edits"], r["case_id"]
+        if r["expected_disposition"] == "QUARANTINED" or r["expected_reason"] == "NO_QUARTER":
+            assert r["expected_reason"] and not r["expected_edits"], r["case_id"]
+        elif r["expected_reason"]:
+            assert r["expected_reason"] == "EDIT_LOOP" and r["expected_disposition"] == "NOT_EVALUABLE", r["case_id"]
         else:
-            assert not r["expected_quarantine"], r["case_id"]
-            expected = "DENY" if denying else "FLAG" if "CYCLE:" in r["expected_edits"] else "PAY"
+            expected = "DENY" if denying else "PAY"
             assert r["expected_disposition"] == expected, r["case_id"]
 
 
@@ -129,7 +130,7 @@ def test_reviewer_signoff_survives_only_unchanged_cases(tmp_path):
         if r["case_id"] in ("A001", "A002"):
             r["reviewer"] = "R"
         if r["case_id"] == "A002":
-            r["expected_disposition"] = "FLAG"
+            r["expected_disposition"] = "NOT_EVALUABLE"
     with path.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, make_cases.FIELDS)
         w.writeheader()
@@ -299,7 +300,7 @@ def test_large_group_of_distinct_codes(snapshot):
 def test_empty_and_all_invalid_batches(snapshot):
     assert Engine(snapshot).run(check.as_frame([])).results.height == 0
     out = Engine(snapshot).run(check.as_frame([{}, {}]))
-    assert out.results["disposition"].to_list() == ["QUARANTINE"] * 2 and out.edits.height == 0
+    assert out.results["disposition"].to_list() == ["QUARANTINED"] * 2 and out.edits.height == 0
 
 
 def test_every_edit_renders_a_sentence(dense_snapshot):

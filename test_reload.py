@@ -376,7 +376,7 @@ def test_api(tmp_path, sample, engine_and_store):
     client = TestClient(app.create_app(str(store.root), str(tmp_path / "incoming")))
     assert client.get("/health").json()["status"] == "ok"
     sent = client.post("/claims/stream", json={"lines": [line("Z1002"), line("bad")]}).json()["results"]
-    assert [r["disposition"] for r in sent] == ["PAY", "QUARANTINE"] and sent[1]["reason"]
+    assert [r["disposition"] for r in sent] == ["PAY", "QUARANTINED"] and sent[1]["reason"]
     late = client.post("/claims/stream", json={"lines": [line("Z1001")]}).json()
     assert late["adjustments"][0]["sequence_id"] == 1
     shown = client.get("/results/1").json()

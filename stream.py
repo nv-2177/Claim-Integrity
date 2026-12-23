@@ -217,8 +217,9 @@ def reconcile(frame: pl.DataFrame, results: pl.DataFrame) -> dict:
         "unaccounted": first.join(frame, on="sequence_id", how="anti").height,
         "source_line_mismatches": by_source.filter(pl.col("in") != pl.col("out")).height,
         "duplicate_source_lines": frame.height - frame.select(source).n_unique(),
-        "processed": first.filter(pl.col("disposition") != "QUARANTINE").height,
-        "quarantined": first.filter(pl.col("disposition") == "QUARANTINE").height,
+        "processed": first.filter(pl.col("disposition") != "QUARANTINED").height,
+        "quarantined": first.filter(pl.col("disposition") == "QUARANTINED").height,
+        "not_evaluable": first.filter(pl.col("disposition") == "NOT_EVALUABLE").height,
         "adjustments": results.height - first.height,
     }
 
