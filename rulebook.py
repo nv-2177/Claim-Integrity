@@ -16,7 +16,7 @@ from typing import Callable
 import polars as pl
 
 import rules as R
-from reference import evaluate as reference_evaluate
+from reference import Tables, evaluate as reference_evaluate
 from schemas import ClaimLine, LoadedRule
 from store import Store, StoreError
 
@@ -32,6 +32,13 @@ class RuleBook:
         """context() -> (Engine, LoadedSnapshot) in service; switch(snapshot_id, actor)
         makes a new snapshot live (it runs the engine-agreement check first)."""
         self.store, self.context, self.switch = store, context, switch
+        self._tables: tuple[str, object] | None = None
+
+    def _reference_tables(self, snapshot):
+        """Plain-dictionary tables for the reference engine, built once per snapshot."""
+        if self._tables is None or self._tables[0] != snapshot.snapshot_id:
+            self._tables = (snapshot.snapshot_id, Tables(snapshot))
+        return self._tables[1]
 
     # reading ---------------------------------------------------------------------
 
@@ -153,7 +160,7 @@ class RuleBook:
         expected = reference_evaluate(snapshot, [
             ClaimLine(t.line["claim_id"], t.line["line_id"], t.line["beneficiary"], t.line["provider"], t.line["dos"],
                       t.line["source"], t.line["code"], tuple(t.line["modifiers"].split()), t.line["units"], i)
-            for i, t in enumerate(tests, 1)], loaded)
+            for i, t in enumerate(tests, 1)], loaded, self._reference_tables(snapshot))
         ref_fired = {r.sequence_id for r in expected for e in r.edits
                      if e.rule_id == f"RULE-{rule_id}" and e.rule_version == version
                      and e.edit_type.value in ("CUSTOM", "CUSTOM_REVIEW")}

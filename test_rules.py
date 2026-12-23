@@ -609,3 +609,12 @@ def test_draft_input_limits():
     for bad in ("", "   ", "x" * 1001, None):
         with pytest.raises(R.RuleError):
             assistant.draft(bad)
+
+
+def test_benchmark_rules_are_valid_distinct_and_pass_the_duplicate_gate():
+    import bench
+    made = bench.make_rules(500)
+    parsed = [R.parse_rule(m, 1) for m in made]
+    assert len({r.rule_id for r in parsed}) == 500
+    shapes = {(r.codes, r.providers, r.modifiers_any, r.modifiers_none, r.min_units, r.sources, r.action) for r in parsed}
+    assert len(shapes) == 500, "two benchmark rules would be duplicates and the approval gate would stop them"

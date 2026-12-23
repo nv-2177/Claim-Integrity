@@ -2,7 +2,8 @@
 
 End-to-end = read file, partition, validate, group, PTP, MUE, build trace rows, write.
 Cold = a new process, including loading and verifying two snapshots and building indexes.
-The operating system's file cache is not flushed. Custom rules do not exist yet.
+The operating system's file cache is not flushed.
+--rules N repeats the run with N custom rules that went through the real gates.
 
 Usage: python bench.py [--lines N] [--runs N] [--out bench_results.json] [--work DIR]
 """
@@ -28,6 +29,7 @@ import psutil
 import claims
 import ingest
 import reference
+import rulebook
 import stream
 from engine import COLUMNS, Engine
 from schemas import ClaimLine
@@ -157,6 +159,102 @@ def edit_rates(data: str, out: Path) -> dict:
     return {r["scenario"]: {"lines": r["lines"], "denied": r["denied"],
                             "denial_rate": round(r["denied"] / r["lines"], 4)}
             for r in by.sort("scenario").iter_rows(named=True)}
+
+
+def make_rules(count: int) -> list[dict]:
+    """`count` made-up rules: mostly one exact code, some code lists and ranges, some matching any code."""
+    rng = np.random.default_rng(SEED + 1)
+    zs = [c for c in CODES if c.startswith("Z")]
+    picks = [zs[i] for i in rng.permutation(len(zs))[:count]]
+    out = []
+    for n in range(count):
+        base = {"rule_id": f"BENCH-{n:04d}", "action": "DENY" if n % 3 else "REVIEW", "citation": "benchmark",
+                "message": "made-up benchmark rule"}
+        kind = n % 25
+        if kind == 0:      # a range of 20 codes
+            low = (n // 25) * 20 + 9000
+            base["codes"] = [f"Z{low:04d}-Z{low + 19:04d}"]
+        elif kind == 1:    # a short list
+            base["codes"] = sorted({picks[n], picks[(n + 7) % count]})
+        elif kind == 2:    # any code, narrow by provider and modifier
+            base["providers"] = [f"PROV{n:04d}"]
+            base["modifiers_any"] = ["59"]
+        else:
+            base["codes"] = [picks[n]]
+        if kind != 2:
+            base["min_units"] = int(rng.integers(1, 4))
+        if n % 5 == 0:
+            base["sources"] = ["practitioner", "outpatient"]
+        if n % 7 == 0:
+            base["modifiers_none"] = ["25"]
+        out.append(base)
+    return out
+
+
+def rules_run(work: Path, lines: int, count: int, runs: int, out_file: str) -> int:
+    """Put `count` rules through create, generated tests, approval (a second person) and
+    simulation, then run the stream with all of them on, in one fresh copy of the store."""
+    meta = prepare(work, lines)
+    copy = work / f"store-rules-{count}"
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(work / "store", copy)
+    store = Store(copy)
+    active = store.active()
+    base = store.load(active)
+    engine = Engine(base, {})
+    book = rulebook.RuleBook(store, lambda: (engine, base), lambda snapshot, actor: snapshot)
+    frame = pl.read_parquet(meta["data"]).head(20_000)
+    started = time.perf_counter()
+    refs, failed = [], []
+    timings = {"create": 0.0, "test": 0.0, "approve": 0.0, "simulate": 0.0}
+    for data in make_rules(count):
+        t = time.perf_counter()
+        rule_id, version = book.create(data, "bench-author")
+        timings["create"] += time.perf_counter() - t
+        t = time.perf_counter()
+        report = book.test(rule_id, version, "bench-author")
+        timings["test"] += time.perf_counter() - t
+        if not report["passed"]:
+            failed.append((rule_id, report["failures"][:2]))
+            continue
+        t = time.perf_counter()
+        book.approve(rule_id, version, "bench-approver")
+        timings["approve"] += time.perf_counter() - t
+        t = time.perf_counter()
+        book.simulate(rule_id, version, frame.select(*COLUMNS, "sequence_id"), "bench-author")
+        timings["simulate"] += time.perf_counter() - t
+        refs.append((rule_id, version))
+    gates_s = time.perf_counter() - started
+    # one switch for all of them (500 separate switches would measure the switch, not the rules);
+    # the gates above ran for each rule, and only rules that passed them are bound
+    with store._transaction() as db:
+        db.executemany("UPDATE rule_versions SET state='active', was_active=1 WHERE rule_id=? AND version=?", refs)
+    snapshot_id = store.derive_snapshot(active, [(r, v, "active") for r, v in refs], "bench")
+    loaded = store.load(snapshot_id)
+    cache: dict = {}
+    t = time.perf_counter()
+    ruled = Engine(loaded, cache)
+    build_s = time.perf_counter() - t
+    ruled.run(pl.read_parquet(meta["data"]).head(1000))  # warm-up
+    runs_out = [one_run(ruled, meta["data"], work / "out-rules") for _ in range(runs)]
+    edits = stream.read_output(work / "out-rules", "edits")
+    hits = edits.filter(pl.col("kind").is_in(["CUSTOM", "CUSTOM_REVIEW"])).select("rule_id").n_unique()
+    by_kind = dict(edits.group_by("kind").len().iter_rows())
+    check = verify(loaded, meta["data"], work / "out-rules")
+    plain = one_run(Engine(base, {}), meta["data"], work / "out-plain")
+    report = {"lines": lines, "rules_requested": count, "rules_active": len(refs), "rules_that_failed_their_tests": failed,
+              "rules_that_fired_at_least_once": hits, "edits_by_kind": by_kind, "snapshot": snapshot_id,
+              "gates_seconds": round(gates_s, 1), "gate_seconds_by_step": {k: round(v, 1) for k, v in timings.items()},
+              "engine_build_s": round(build_s, 2),
+              "with_rules": summary([r["end_to_end_s"] for r in runs_out]) | {"matching_median_s": round(statistics.median(r["matching_s"] for r in runs_out), 3)},
+              "without_rules_end_to_end_s": round(plain["end_to_end_s"], 3),
+              "accuracy_on_benchmarked_path": check, "peak_memory_mb": round(peak_memory_mb()),
+              "not_measured": "cold start with rules (a new process) was not timed here"}
+    Path(out_file).write_text(json.dumps(report, indent=1))
+    print(json.dumps(report, indent=1))
+    ok = (report["with_rules"]["worst"] < 60 and check["disagreements"] == 0 and not failed and len(refs) == count)
+    print(f"{count} rules: worst end-to-end {report['with_rules']['worst']:.2f}s: {'PASS' if ok else 'FAIL'} (limit 60 s)")
+    return 0 if ok else 1
 
 
 def summary(values: list[float]) -> dict:
@@ -354,6 +452,7 @@ def main() -> int:
     parser.add_argument("--runs", type=int, default=5)
     parser.add_argument("--out", default="bench_results.json")
     parser.add_argument("--work", default=str(HERE / ".local" / "bench"))
+    parser.add_argument("--rules", type=int, default=0, help="run with this many custom rules that went through the gates")
     parser.add_argument("--reload", action="store_true", help="run the hot-reload proof instead")
     parser.add_argument("--full-speed", action="store_true", help="with --reload: no pacing, reloads run continuously")
     parser.add_argument("--cold-child", action="store_true", help=argparse.SUPPRESS)
@@ -373,6 +472,8 @@ def main() -> int:
         return 0 if ok else 1
     work = Path(args.work)
     work.mkdir(parents=True, exist_ok=True)
+    if args.rules:
+        return rules_run(work, args.lines, args.rules, args.runs, "rules_bench_results.json" if args.out == "bench_results.json" else args.out)
     meta = prepare(work, args.lines)
     if args.cold_child:
         cold_child(work, meta["snapshots"], meta["data"])
@@ -401,7 +502,7 @@ def main() -> int:
         "peak_memory_mb": round(peak),
         "edit_rates": edit_rates(meta["data"], work / "out-warm"),
         "accuracy_on_benchmarked_path": verify(loaded[0], meta["data"], work / "out-warm"),
-        "custom_rules": "not built yet",
+        "custom_rules": "see bench.py --rules 500 (rules_bench_results.json)",
     }
     Path(args.out).write_text(json.dumps(report, indent=1))
     print(json.dumps(report, indent=1))

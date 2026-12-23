@@ -5,6 +5,7 @@ so that agreement between the two means something.
 """
 from __future__ import annotations
 
+import copy
 import re
 from collections import defaultdict
 from datetime import date
@@ -191,8 +192,13 @@ def judge_group(lines: list[dict], tables: Tables) -> dict[int, tuple]:
     return out
 
 
-def evaluate(snapshot, lines: list[ClaimLine], rules=None) -> list[Result]:
-    tables = Tables(snapshot, rules)
+def evaluate(snapshot, lines: list[ClaimLine], rules=None, tables: "Tables | None" = None) -> list[Result]:
+    """`tables` may be a Tables built earlier for this snapshot (building one is the slow part)."""
+    if tables is None:
+        tables = Tables(snapshot, rules)
+    else:
+        tables = copy.copy(tables)
+        tables.rules = list(snapshot.rules if rules is None else rules)
     results, groups = {}, defaultdict(list)
     for line in lines:
         reason, clean = validate(line, tables)
