@@ -12,6 +12,9 @@ Usage: python stream.py <input.parquet> <out_dir> --store DIR [--batches N] [--p
 from __future__ import annotations
 
 import argparse
+import hashlib
+import io
+import json
 import os
 import subprocess
 import sys
@@ -107,9 +110,39 @@ def write_batch(out: Path, number: int, results: pl.DataFrame, edits: pl.DataFra
         os.replace(temporary, out / f"{name}-{number:05d}.parquet")
 
 
+class JobError(Exception):
+    pass
+
+
+def _input_hash(frame: pl.DataFrame) -> str:
+    buffer = io.BytesIO()
+    frame.write_ipc(buffer)
+    return hashlib.sha256(buffer.getvalue()).hexdigest()
+
+
+def job_manifest(out: Path) -> dict | None:
+    path = Path(out) / "job.json"
+    return json.loads(path.read_text()) if path.exists() else None
+
+
 def run_job(engine: Engine, frame: pl.DataFrame, out: Path, batches: int, pause: float = 0) -> dict:
-    """Process a whole file of lines, skipping batches already committed."""
+    """Process a whole file of lines, skipping batches already committed. The first run
+    records the input, batch count and snapshot in job.json; a restart keeps the recorded
+    batch count and refuses a different input or snapshot."""
     out.mkdir(parents=True, exist_ok=True)
+    digest = _input_hash(frame)
+    recorded = job_manifest(out)
+    if recorded is None:
+        recorded = {"input_sha256": digest, "lines": frame.height, "batches": batches,
+                    "snapshot_id": engine.snapshot_id}
+        temporary = out / "job.json.tmp"
+        temporary.write_text(json.dumps(recorded))
+        os.replace(temporary, out / "job.json")
+    elif recorded["input_sha256"] != digest:
+        raise JobError("this output folder belongs to a different input; use a new folder")
+    elif recorded["snapshot_id"] != engine.snapshot_id:
+        raise JobError(f"this job runs on snapshot {recorded['snapshot_id']}, not {engine.snapshot_id}")
+    batches = recorded["batches"]
     done = skipped = 0
     for number, batch in enumerate(partition(frame, batches)):
         if (out / f"results-{number:05d}.parquet").exists():
@@ -257,11 +290,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pause-ms", type=int, default=0)
     args = parser.parse_args(argv)
     store = Store(Path(args.store))
-    snapshot = store.active()
+    recorded = job_manifest(Path(args.out))
+    snapshot = recorded["snapshot_id"] if recorded else store.active()
     if snapshot is None:
         parser.error("no active snapshot")
     frame = pl.read_parquet(args.input)
-    print(run_job(Engine(store.load(snapshot)), frame, Path(args.out), args.batches, args.pause_ms / 1000))
+    try:
+        print(run_job(Engine(store.load(snapshot)), frame, Path(args.out), args.batches, args.pause_ms / 1000))
+    except JobError as error:
+        print(f"REFUSED {error}")
+        return 1
     return 0
 
 

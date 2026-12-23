@@ -34,9 +34,12 @@ def quarter_bounds(quarter: str) -> tuple[date, date]:
 
 def shift_date(text: str, quarters: list[str]) -> str:
     """D-30: the quarter rotates through the loaded ones; the day within it is kept."""
-    if not text or len(text) != 8 or not text.isdigit():
+    if not text or len(text) != 8 or not (text.isascii() and text.isdigit()):
         return text  # left for the engine to quarantine
-    old = date(int(text[:4]), int(text[4:6]), int(text[6:]))
+    try:
+        old = date(int(text[:4]), int(text[4:6]), int(text[6:]))
+    except ValueError:
+        return text  # not a real date: the engine quarantines it as BAD_DATE
     old_quarter = (old.month - 1) // 3
     offset = (old - date(old.year, 3 * old_quarter + 1, 1)).days
     start, end = quarter_bounds(quarters[((old.year - 2008) * 4 + old_quarter) % len(quarters)])

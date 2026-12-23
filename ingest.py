@@ -244,9 +244,27 @@ def release_folders(root: Path):
     """Yield (quarter, kind, table, files) for every table folder that holds files."""
     for quarter in sorted(p for p in root.iterdir() if QUARTER.match(p.name)):
         for kind, table in TABLES:
-            paths = sorted((quarter / f"{kind}_{table.lower()}").glob("*.txt" if kind == "ptp" else "*.csv"))
+            folder = quarter / f"{kind}_{table.lower()}"
+            ext = ".txt" if kind == "ptp" else ".csv"
+            paths = sorted(p for p in folder.iterdir() if p.is_file() and p.suffix.lower() == ext
+                           ) if folder.is_dir() else []
             if paths:
                 yield quarter.name, kind, table, paths
+
+
+def stray_files(root: Path) -> list[str]:
+    """Files or folders under a quarter that no release would read (silently ignoring them
+    could drop part of a split table)."""
+    known = {f"{kind}_{table.lower()}": ".txt" if kind == "ptp" else ".csv" for kind, table in TABLES}
+    out = []
+    for quarter in sorted(p for p in root.iterdir() if QUARTER.match(p.name) and p.is_dir()):
+        for item in sorted(quarter.iterdir()):
+            if item.name not in known or not item.is_dir():
+                out.append(f"{quarter.name}/{item.name}")
+                continue
+            out += [f"{quarter.name}/{item.name}/{p.name}" for p in sorted(item.iterdir())
+                    if p.name[:1] != "." and not (p.is_file() and p.suffix.lower() == known[item.name])]
+    return out
 
 
 def parse_release(root: Path, quarter: str, kind: str, table: str, paths: list[Path]) -> Parsed:
@@ -289,6 +307,11 @@ def load(root: Path, store, actor: str) -> tuple[list[dict], list[str]]:
     refusal is audited and nothing from this folder is registered (D-35: a refused file
     changes nothing, including what a later snapshot picks up)."""
     parsed_all, refused = [], []
+    strays = stray_files(root)
+    if strays:
+        error = Rejected([RowError(name, 0, "UNRECOGNISED_FILE") for name in strays], len(strays))
+        store.record_rejection(actor, "unrecognised files", error)
+        refused.append(f"unrecognised files: {error}")
     for quarter, kind, table, paths in release_folders(root):
         name = f"{quarter} {kind.upper()} {table}"
         try:

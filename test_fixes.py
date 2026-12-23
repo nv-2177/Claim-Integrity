@@ -160,3 +160,70 @@ def test_activating_the_active_snapshot_twice_does_not_break_rollback(tmp_path, 
     store.activate(second, "tester")
     store.activate(second, "tester")
     assert store.rollback("tester").snapshot_id == first
+
+
+# 6. file extensions: upper-case ones count, strays refuse the folder instead of vanishing
+def _tiny_root(tmp_path, ptp_names, extra=()):
+    head = "Pre\nC1\tC2\t*\tEff\tDel\tMod\tR\n"
+    root = tmp_path / "r"
+    for kind, name, text in (("ptp_pra", ptp_names[0], head + "10001\t10002\t\t20200101\t*\t1\tx\n"),
+                             ("ptp_pra", ptp_names[1], head + "10003\t10004\t\t20200101\t*\t0\tx\n"),
+                             ("mue_pra", "m.CSV", "HCPCS/CPT Code,MUE Values,MUE Adjudication Indicator\n10001,2,1 Line\n")):
+        (root / "2027Q1" / kind).mkdir(parents=True, exist_ok=True)
+        (root / "2027Q1" / kind / name).write_text(text)
+    for rel in extra:
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text("x")
+    return root
+
+
+def test_uppercase_extensions_are_read(tmp_path):
+    root = _tiny_root(tmp_path, ("a.txt", "b.TXT"))
+    loaded, refused = ingest.load(root, Store(tmp_path / "s"), "t")
+    assert not refused
+    assert {r["name"]: r["data"] for r in loaded} == {"2027Q1 PTP PRA": 2, "2027Q1 MUE PRA": 1}
+
+
+def test_stray_file_refuses_the_folder(tmp_path):
+    root = _tiny_root(tmp_path, ("a.txt", "b.txt"), extra=["2027Q1/ptp_pra/c.dat"])
+    store = Store(tmp_path / "s")
+    loaded, refused = ingest.load(root, store, "t")
+    assert not loaded and "UNRECOGNISED_FILE" in refused[0] and store.releases() == []
+
+
+# 7. one bad DE-SynPUF date must not stop the load; the engine quarantines it
+def test_bad_synpuf_dates_pass_through(tmp_path):
+    import claims
+    q = ["2026Q4", "2027Q1"]
+    for bad in ("20100230", "20101301", "20100000", "１２３４５６７８"):
+        assert claims.shift_date(bad, q) == bad
+    path = tmp_path / "c.csv"
+    path.write_text("DESYNPUF_ID,CLM_ID,CLM_FROM_DT,PRF_PHYSN_NPI_1,HCPCS_CD_1\nB1,C1,20100105,N1,99213\nB2,C2,20100230,N1,99213\n")
+    got = claims.load_synpuf(path, "practitioner", q)
+    assert got["dos"].to_list()[1] == "20100230" and got["dos"].to_list()[0] != "20100105"
+
+
+# 8. a restarted job keeps its batch count and snapshot and refuses changed input
+def _job_frame(n=40, code="Z9999"):
+    return _frame([row(code=code, ben=f"b{i}", line_id=str(i), units="1") for i in range(n)])
+
+
+def test_restarted_job_refuses_changed_input_and_keeps_batch_count(tmp_path, store):
+    engine, out = _engine(store), tmp_path / "out"
+    stream.run_job(engine, _job_frame(), out, batches=4)
+    with pytest.raises(stream.JobError, match="input"):
+        stream.run_job(engine, _job_frame(code="Z9998"), out, batches=4)
+    again = stream.run_job(engine, _job_frame(), out, batches=7)  # asks for 7: the job keeps 4
+    assert again == {"processed": 0, "already_committed": 4}
+    assert len(list(out.glob("results-*.parquet"))) == 4
+
+
+def test_restarted_job_refuses_a_different_snapshot(tmp_path, sample, store):
+    out = tmp_path / "out"
+    stream.run_job(_engine(store), _job_frame(), out, batches=4, pause=0)
+    target = sample / "2026Q4" / "mue_pra" / "sample.csv"
+    target.write_text(target.read_text().replace("Z4001,2,1", "Z4001,3,1"))
+    ingest.load(sample, store, "t")
+    other = Engine(store.load(store.create_snapshot("t")))
+    with pytest.raises(stream.JobError, match="snapshot"):
+        stream.run_job(other, _job_frame(), out, batches=4)
