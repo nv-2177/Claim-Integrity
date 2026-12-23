@@ -1,0 +1,104 @@
+"""Durable record of API lines, versioned results, sequence ids and idempotency keys.
+
+One SQLite file next to the store. A batch is committed in one transaction, so a crash
+leaves either the whole batch or none of it, and a retry with the same key returns the
+stored answer without adding lines.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS lines(
+  seq INTEGER PRIMARY KEY, gkey TEXT NOT NULL, claim_id TEXT, line_id TEXT, beneficiary TEXT,
+  provider TEXT, dos TEXT, source TEXT, code TEXT, modifiers TEXT, units TEXT);
+CREATE INDEX IF NOT EXISTS lines_group ON lines(gkey);
+CREATE TABLE IF NOT EXISTS results(
+  seq INTEGER, version INTEGER, disposition TEXT, sig TEXT, record TEXT, PRIMARY KEY(seq, version));
+CREATE TABLE IF NOT EXISTS batches(
+  key TEXT PRIMARY KEY, body_hash TEXT, response TEXT);
+"""
+LINE_COLUMNS = ("claim_id", "line_id", "beneficiary", "provider", "dos", "source", "code", "modifiers", "units")
+
+
+def group_key(source: str, beneficiary: str, provider: str, day: str) -> str:
+    return "\x1f".join((source, beneficiary, provider, day))
+
+
+def body_hash(lines: list[dict]) -> str:
+    return hashlib.sha256(json.dumps(lines, sort_keys=True).encode()).hexdigest()
+
+
+class Ledger:
+    def __init__(self, path: Path):
+        self.path = Path(path)
+        with self._db() as db:
+            db.executescript(SCHEMA)
+
+    @contextmanager
+    def _db(self):
+        db = sqlite3.connect(self.path, timeout=30, isolation_level=None)
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA journal_mode=WAL")
+        try:
+            yield db
+        finally:
+            db.close()
+
+    def last_sequence(self) -> int:
+        with self._db() as db:
+            return db.execute("SELECT COALESCE(MAX(seq), 0) FROM lines").fetchone()[0]
+
+    def seen(self, key: str):
+        with self._db() as db:
+            row = db.execute("SELECT body_hash, response FROM batches WHERE key=?", (key,)).fetchone()
+        return (row["body_hash"], json.loads(row["response"])) if row else None
+
+    def lines_in_groups(self, keys: set[str]) -> list[dict]:
+        """Every earlier line that belongs to one of these same-day groups."""
+        with self._db() as db:
+            db.execute("CREATE TEMP TABLE wanted(gkey TEXT PRIMARY KEY)")
+            db.executemany("INSERT OR IGNORE INTO wanted VALUES(?)", [(k,) for k in keys])
+            rows = db.execute("SELECT l.* FROM lines l JOIN wanted w ON l.gkey = w.gkey ORDER BY l.seq").fetchall()
+            db.execute("DROP TABLE wanted")
+        return [dict(r) for r in rows]
+
+    def latest(self, seqs: list[int]) -> dict[int, tuple[int, str, str]]:
+        found: dict[int, tuple[int, str, str]] = {}
+        with self._db() as db:
+            for i in range(0, len(seqs), 500):
+                chunk = seqs[i:i + 500]
+                rows = db.execute(
+                    f"SELECT seq, version, disposition, sig FROM results WHERE seq IN ({','.join('?' * len(chunk))})",
+                    chunk).fetchall()
+                for r in rows:
+                    if r["seq"] not in found or r["version"] > found[r["seq"]][0]:
+                        found[r["seq"]] = (r["version"], r["disposition"], r["sig"])
+        return found
+
+    def commit(self, key: str | None, digest: str, lines: list[dict], results: list[dict], response: dict) -> None:
+        """Write lines, result versions and the batch answer in one transaction."""
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                db.executemany(
+                    f"INSERT INTO lines(seq, gkey, {', '.join(LINE_COLUMNS)}) VALUES(?, ?, {', '.join('?' * 9)})",
+                    [(l["seq"], l["gkey"], *[l[c] for c in LINE_COLUMNS]) for l in lines])
+                db.executemany(
+                    "INSERT INTO results VALUES(?,?,?,?,?)",
+                    [(r["seq"], r["version"], r["disposition"], r["sig"], json.dumps(r["record"])) for r in results])
+                if key:
+                    db.execute("INSERT INTO batches VALUES(?,?,?)", (key, digest, json.dumps(response)))
+                db.execute("COMMIT")
+            except BaseException:
+                db.execute("ROLLBACK")
+                raise
+
+    def versions(self, seq: int) -> list[dict]:
+        with self._db() as db:
+            rows = db.execute("SELECT record FROM results WHERE seq=? ORDER BY version", (seq,)).fetchall()
+        return [json.loads(r["record"]) for r in rows]

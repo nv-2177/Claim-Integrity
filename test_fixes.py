@@ -227,3 +227,75 @@ def test_restarted_job_refuses_a_different_snapshot(tmp_path, sample, store):
     other = Engine(store.load(store.create_snapshot("t")))
     with pytest.raises(stream.JobError, match="snapshot"):
         stream.run_job(other, _job_frame(), out, batches=4)
+
+
+# 9. D-19: a line whose code has no published MUE says so
+def test_no_published_mue_is_stated(tmp_path, store):
+    client = TestClient(app.create_app(str(store.root), str(tmp_path / "in")))
+    rows = client.post("/claims/stream", json={"lines": [
+        row("Z9999", "1", ben="a"), row("Z4001", "1", ben="b"), row("bad", "1", ben="c")]}).json()["results"]
+    assert "no published MUE" in " ".join(rows[0]["notes"]) and "Z9999" in " ".join(rows[0]["notes"])
+    assert rows[1]["notes"] == [] and rows[2]["notes"] == []
+
+
+# 14. odd strings never give a 500
+def test_lone_surrogate_is_a_client_error_not_a_500(tmp_path, store):
+    client = TestClient(app.create_app(str(store.root), str(tmp_path / "in")), raise_server_exceptions=False)
+    body = ('{"lines":[{"claim_id":"c","line_id":"1","beneficiary":"b","provider":"\\ud800","dos":"2027-02-01",'
+            '"source":"practitioner","code":"Z1001","modifiers":"","units":"1"}]}')
+    r = client.post("/claims/stream", content=body, headers={"content-type": "application/json"})
+    assert r.status_code == 422
+    assert client.get("/health").json()["lines_received"] == 0
+
+
+# 15. year 0000 is a bad date in both engines
+def test_year_zero_is_bad_date(store):
+    out = _engine(store).run(_frame([row(dos="0000-01-01")])).results
+    assert out["quarantine"][0] == "BAD_DATE"
+
+
+def test_adjustment_of_an_earlier_line_keeps_its_notes(tmp_path, store):
+    client = TestClient(app.create_app(str(store.root), str(tmp_path / "in")))
+    client.post("/claims/stream", json={"lines": [row("Z1008", "1", ben="w", line_id="1")]})
+    late = client.post("/claims/stream", json={"lines": [row("Z1007", "1", ben="w", line_id="2")]}).json()
+    assert late["adjustments"] and late["adjustments"][0]["disposition"] == "DENY"
+    assert "Z1008" in late["adjustments"][0]["notes"][0]
+
+
+# 13. lines, results and sequence ids survive a restart; a retry adds nothing
+def _client(tmp_path, store):
+    return TestClient(app.create_app(str(store.root), str(tmp_path / "in")))
+
+
+def test_state_survives_a_restart(tmp_path, store):
+    first = _client(tmp_path, store)
+    r1 = first.post("/claims/stream", json={"lines": [row("Z1008", "1", ben="w", line_id="1")]}).json()
+    assert r1["results"][0]["sequence_id"] == 1
+    again = _client(tmp_path, store)  # a new process on the same store
+    assert again.get("/health").json()["lines_received"] == 1
+    assert again.get("/results/1").json()["current"]["disposition"] == "PAY"
+    late = again.post("/claims/stream", json={"lines": [row("Z1007", "1", ben="w", line_id="2")]}).json()
+    assert late["results"][0]["sequence_id"] == 2          # ids continue, none reused
+    assert late["adjustments"][0]["sequence_id"] == 1      # the earlier line is still adjustable
+    shown = _client(tmp_path, store).get("/results/1").json()
+    assert shown["current"]["disposition"] == "DENY" and shown["superseded"][0]["disposition"] == "PAY"
+
+
+def test_a_retry_with_the_same_key_adds_nothing(tmp_path, store):
+    client = _client(tmp_path, store)
+    body, key = {"lines": [row("Z1008", "1", ben="r", line_id="1"), row("Z1008", "1", ben="r2", line_id="2")]}, {"Idempotency-Key": "batch-1"}
+    first = client.post("/claims/stream", json=body, headers=key)
+    retry = _client(tmp_path, store).post("/claims/stream", json=body, headers=key)  # even after a restart
+    assert retry.status_code == 200 and retry.json() == first.json()
+    assert client.get("/health").json()["lines_received"] == 2
+    changed = {"lines": [row("Z1008", "9", ben="r", line_id="1")]}
+    assert client.post("/claims/stream", json=changed, headers=key).status_code == 409
+    assert client.post("/claims/stream", json=body, headers={"Idempotency-Key": "x" * 200}).status_code == 422
+
+
+def test_without_a_key_identical_lines_are_separate_lines(tmp_path, store):  # D-25
+    client = _client(tmp_path, store)
+    body = {"lines": [row("Z1008", "1", ben="d", line_id="1")]}
+    client.post("/claims/stream", json=body)
+    client.post("/claims/stream", json=body)
+    assert client.get("/health").json()["lines_received"] == 2

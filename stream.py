@@ -67,33 +67,50 @@ def decide(engine: Engine, lines: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFr
 
 
 class Processor:
-    """Keeps enough history to adjust earlier decisions when late lines arrive."""
+    """Keeps enough history to adjust earlier decisions when late lines arrive.
+    Subclasses may keep that history elsewhere by overriding the four hooks."""
 
     def __init__(self):
         self.history: pl.DataFrame | None = None
         self.latest: dict[int, tuple[int, str, str]] = {}  # sequence_id -> version, disposition, edits
+        self.pending: dict[int, tuple[int, str, str]] = {}
+        self.codes: dict[int, str] = {}
+
+    def _late_lines(self, lines: pl.DataFrame) -> pl.DataFrame | None:
+        if self.history is None:
+            return None
+        return self.history.join(lines.select(KEY).unique(), on=KEY, how="semi")
+
+    def _latest_for(self, seqs: list[int]) -> dict:
+        return {s: self.latest[s] for s in seqs if s in self.latest}
+
+    def _record(self, seq: int, value: tuple) -> None:
+        self.latest[seq] = value
+
+    def _remember(self, lines: pl.DataFrame) -> None:
+        self.history = lines if self.history is None else pl.concat([self.history, lines])
 
     def submit(self, engine: Engine, batch: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame]:
         """Decide the batch; returns new results and adjustments of earlier ones."""
         lines = group_keys(batch.select("sequence_id", *COLUMNS))
-        if self.history is not None:
-            late = self.history.join(lines.select(KEY).unique(), on=KEY, how="semi")
-            together = pl.concat([late, lines])
-        else:
-            together = lines
+        late = self._late_lines(lines)
+        together = lines if late is None or not late.height else pl.concat([late, lines])
         results, edits = decide(engine, together.drop(KEY))
+        self.codes = dict(zip(together["sequence_id"].to_list(), together["code"].to_list()))
         signature = {r[0]: (r[1], r[2]) for r in _signature(results, edits).iter_rows()}
-        versions = {}
+        known = self._latest_for(list(signature))
+        self.pending, versions = {}, {}
         for seq, (disposition, fired) in signature.items():
-            old = self.latest.get(seq)
+            old = known.get(seq)
             if old is None:
                 versions[seq] = (1, None)
             elif (old[1], old[2]) != (disposition, fired):
                 versions[seq] = (old[0] + 1, old[0])
             else:
                 continue
-            self.latest[seq] = (versions[seq][0], disposition, fired)
-        self.history = lines if self.history is None else pl.concat([self.history, lines])
+            self._record(seq, (versions[seq][0], disposition, fired))
+            self.pending[seq] = (versions[seq][0], disposition, fired)
+        self._remember(lines)
         picked = pl.DataFrame(
             {"sequence_id": list(versions), "version": [v for v, _ in versions.values()],
              "supersedes": [s for _, s in versions.values()]},
@@ -101,6 +118,32 @@ class Processor:
         results = results.drop("version", "supersedes").join(picked, on="sequence_id")
         edits = edits.drop("version").join(picked.select("sequence_id", "version"), on="sequence_id")
         return results.sort("sequence_id"), edits.sort("sequence_id", "kind", "rule_id")
+
+
+class DurableProcessor(Processor):
+    """History and versions live in a Ledger, so nothing is held in memory or lost on restart."""
+
+    def __init__(self, ledger):
+        super().__init__()
+        self.ledger = ledger
+
+    def _late_lines(self, lines):
+        keys = {"\x1f".join(r) for r in lines.select(KEY).unique().iter_rows()}
+        rows = self.ledger.lines_in_groups(keys)
+        if not rows:
+            return None
+        frame = pl.DataFrame(rows, schema={"seq": pl.Int64, **{c: pl.String for c in COLUMNS}, "gkey": pl.String}
+                             ).rename({"seq": "sequence_id"}).drop("gkey")
+        return group_keys(frame.select("sequence_id", *COLUMNS))
+
+    def _latest_for(self, seqs):
+        return self.ledger.latest(seqs)
+
+    def _record(self, seq, value):
+        pass  # the caller commits self.pending together with the batch
+
+    def _remember(self, lines):
+        pass
 
 
 def write_batch(out: Path, number: int, results: pl.DataFrame, edits: pl.DataFrame) -> None:

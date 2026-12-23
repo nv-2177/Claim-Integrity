@@ -110,7 +110,7 @@ class Engine:
                   | ~pl.col("raw_code").str.contains(r"^([0-9]{4}[0-9A-Za-z]|[A-Za-z][0-9]{4})$")).then(pl.lit("BAD_CODE"))
             .when(pl.col("bad_mods")).then(pl.lit("BAD_MODIFIER"))
             .when(~pl.col("qty").is_between(1, 99999).fill_null(False)).then(pl.lit("BAD_UNITS"))
-            .when(pl.col("date").is_null()).then(pl.lit("BAD_DATE"))
+            .when(pl.col("date").is_null() | (pl.col("date").dt.year() < 1)).then(pl.lit("BAD_DATE"))
             .when(~(pl.col("qid") * 10 + pl.col("table")).is_in(self.available).fill_null(False))
             .then(pl.lit("NO_QUARTER"))))
 
@@ -247,10 +247,13 @@ class Engine:
         prepared = self.prepare(frame)
         good = prepared.filter(pl.col("quarantine").is_null())
         edits = [_EMPTY]
+        no_mue = pl.DataFrame(schema={"sequence_id": pl.Int64, "no_mue": pl.Boolean})
         if good.height:
             a = self._columns(good)
             n = good.height
             over, mai = self._mue(a)
+            no_mue = pl.DataFrame({"sequence_id": a["sequence_id"], "no_mue": mai == 0},
+                                  schema={"sequence_id": pl.Int64, "no_mue": pl.Boolean})
             pairs = self._pairs(a)
             k, l = pairs["k"].to_numpy(), pairs["l"].to_numpy()
             skip = pairs["bypass"].to_numpy()
@@ -264,7 +267,8 @@ class Engine:
             deny=pl.col("kind").is_in(["PTP", "MUE"]).any(), loop=(pl.col("kind") == "CYCLE").any())
         results = (prepared.select("sequence_id", "quarantine")
                    .join(flags, on="sequence_id", how="left", maintain_order="left")
-                   .select("sequence_id", "quarantine", disposition=(
+                   .join(no_mue, on="sequence_id", how="left", maintain_order="left")
+                   .select("sequence_id", "quarantine", pl.col("no_mue").fill_null(False), disposition=(
                        pl.when(pl.col("quarantine").is_not_null()).then(pl.lit("QUARANTINE"))
                        .when(pl.col("deny")).then(pl.lit("DENY"))
                        .when(pl.col("loop")).then(pl.lit("FLAG")).otherwise(pl.lit("PAY")))))
