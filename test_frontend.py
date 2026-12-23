@@ -74,6 +74,17 @@ def test_the_date_of_service_picks_the_table_on_the_first_screen(page):
     assert page.evaluate("fetch('/health').then(r => r.json()).then(r => r.lines_received)") == before   # trying a date stores nothing
 
 
+def test_dragging_the_date_never_shows_an_answer_for_another_date(page):
+    sign_in(page, page.url_base, "ann")
+    expect(page.locator("#dayResult .outcome")).to_have_count(1)
+    stale = page.evaluate("""async () => { const r = document.getElementById('dayPick'), out = document.getElementById('dayResult'); let stale = 0;
+        for (let i = 0; i < 40; i++) { r.value = i * 5; r.dispatchEvent(new Event('input', {bubbles: true}));
+            for (let k = 0; k < 5; k++) { if (out.querySelector('.outcome')) { if (!out.dataset.key.startsWith(r.getAttribute('aria-valuetext') + ' ')) stale++; } await new Promise(f => setTimeout(f, 10)); } }
+        return stale; }""")
+    assert stale == 0
+    expect(page.locator("#dayResult .outcome")).to_have_count(1)
+
+
 def test_the_speed_chart_shows_every_run_against_the_limit(page):
     sign_in(page, page.url_base, "ann")
     expect(page.locator("#speed .run")).to_have_count(4)

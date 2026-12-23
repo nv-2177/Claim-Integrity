@@ -158,7 +158,8 @@ function dayChanged() {
   const d = pickedDay();
   $("dayText").textContent = new Date(d).toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
   $("dayPick").setAttribute("aria-valuetext", d); markQuarter();
-  clearTimeout(dayTimer);
+  clearTimeout(dayTimer); dayTurn++;   // an answer on its way is for another date: drop it, and take the old one down now
+  delete $("dayResult").dataset.key; clear($("dayResult")).append(el("span", { class: "note" }, "Deciding\u2026"));
   dayTimer = setTimeout(async () => {
     const turn = ++dayTurn, units = $("dayUnits").value, r = await act(() => call("POST", "/challenge", { lines: [tryLine(d)] }));
     if (!r || turn !== dayTurn) return;

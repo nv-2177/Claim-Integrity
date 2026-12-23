@@ -34,7 +34,7 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [ ] TEAM  The same with two real quarters (needs 2026Q4 MUE and OPH PTP f1, or a later quarter)
 
 ## Code quality and tests (15%)
-- [x] DONE  Judge failures 1-15 fixed; 458 tests pass, coverage 94% (2026-12-23)
+- [x] DONE  Judge failures 1-15 fixed; 459 tests pass, coverage 94% (2026-12-23)
 - [x] DONE  Coverage 92% overall, 90% gate in .coveragerc. CI green on the last three runs (gh run list). Mutation tests beyond the five planted bugs: mutate.py, test_mutation_gaps.py, test_mutate.py; seed 7: 123/123 killed after fixes, 5 justified equivalents listed; seed 99 before fixes: 88.8% (sampled, not exhaustive)
 - [x] DONE  Fresh clone passes on Linux with Python 3.14, following the README (454 tests, 0 skipped, service, new-quarter load, certificate). Docker is built and started by CI, not on this machine; check.py exits 1 until cases are reviewed and set B runs
 - [x] DONE  Pushed to origin/main; .coverage no longer tracked (git ls-files .coverage is empty)

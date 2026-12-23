@@ -67,7 +67,7 @@ Lines are numbered as in PS3.txt. Met means built and run; where real data was r
 | 37-38 | Modifier bypass by indicator | Met on made-up and sample data; real E/M and modifier lists not checked against real files | engine.py, D-06 to D-13 |
 | 39-41 | Map DE-SynPUF dates to quarters, add synthetic fields, document both | **Part**: mapping and fields (claims.py, DATA.md) run on the real carrier samples; outpatient not run | claims.py, DATA.md |
 | 42-43 | MUE adjudication indicator | Met | D-18, D-28 |
-| 46-58 | Evaluation criteria | Accuracy: part (above). Throughput: met. Reload: met. Code quality: 458 tests pass, coverage 94%. Rule editor: met | |
+| 46-58 | Evaluation criteria | Accuracy: part (above). Throughput: met. Reload: met. Code quality: 459 tests pass, coverage 94%. Rule editor: met | |
 | 61-62 | Public or synthetic data only, no PHI | Met: every code in the repo is made up | |
 | 63-65 | Document sourcing and validation | Part: DATA.md documents sourcing, cleaning and validation and the real-data run; two quarters of MUE and the outpatient claim file are missing | DATA.md |
 | 66-67 | Reproducible README | Fresh clone passes on Linux with Python 3.14, following the README (454 tests, 0 skipped, service, new-quarter load, certificate). Docker is built and started by CI, not on this machine | README.md |
