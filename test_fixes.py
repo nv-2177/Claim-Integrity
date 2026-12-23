@@ -50,6 +50,7 @@ def test_refused_folder_registers_nothing_and_never_goes_live(tmp_path, sample, 
     assert len(store.releases()) == before
     other = tmp_path / "incoming" / "other" / "2026Q3" / "mue_oph"
     other.mkdir(parents=True)
+    (other.parents[1] / "SYNTHETIC").write_text("made-up\n")
     src = (sample / "2026Q3" / "mue_oph" / "sample.csv").read_text()
     (other / "x.csv").write_text(src.replace(",2,", ",3,", 1))
     assert client.post("/releases", json={"folder": "other"}).status_code == 200
@@ -299,3 +300,84 @@ def test_without_a_key_identical_lines_are_separate_lines(tmp_path, store):  # D
     client.post("/claims/stream", json=body)
     client.post("/claims/stream", json=body)
     assert client.get("/health").json()["lines_received"] == 2
+
+
+# 10. the check is not green while cases are unreviewed or set B did not run
+def test_check_fails_without_review_and_set_b_unless_draft(monkeypatch, capsys):
+    import check
+    monkeypatch.delenv("NCCI_DATA_DIR", raising=False)
+    assert check.main([]) == 1
+    out = capsys.readouterr().out
+    assert "UNAPPROVED" in out and "NOT RUN" in out
+    assert check.main(["--draft"]) == 0
+
+
+# 11. real E/M ranges; "any Y code" only for sample data; MAI reviewability (D-28)
+def _real_store(tmp_path, codes):
+    head = "Pre\nC1\tC2\t*\tEff\tDel\tMod\tR\n"
+    root = tmp_path / "real"
+    (root / "2027Q1" / "ptp_pra").mkdir(parents=True)
+    (root / "2027Q1" / "mue_pra").mkdir(parents=True)
+    (root / "2027Q1" / "ptp_pra" / "a.txt").write_text(head + "".join(f"11111\t{c}\t\t20200101\t*\t1\tx\n" for c in codes))
+    (root / "2027Q1" / "mue_pra" / "a.csv").write_text(
+        "HCPCS/CPT Code,MUE Values,MUE Adjudication Indicator\n11111,9,1 Line\n11112,1,1 Line\n11113,1,2 Edit\n11114,1,3 Edit\n")
+    s = Store(tmp_path / "rs")
+    assert not ingest.load(root, s, "t")[1]
+    s.activate(s.create_snapshot("t"), "t")
+    return s
+
+
+EM_CASES = {"99201": False, "99202": True, "99499": True, "99500": False, "92001": False, "92002": True,
+            "92014": True, "92015": False, "99211": True, "G0463": False, "Y1001": False, "1234Y": False}
+
+
+@pytest.mark.parametrize("modifier", ["25", "57", "24", "27"])
+def test_real_em_ranges_decide_whether_25_57_24_27_count(tmp_path, modifier):
+    import reference
+    from schemas import ClaimLine
+    s = _real_store(tmp_path, list(EM_CASES))
+    rows = []
+    for code in EM_CASES:
+        rows += [row("11111", "1", ben=code, line_id="1"), row(code, "1", ben=code, mods=modifier, line_id="2")]
+    got = dict(_engine(s).run(_frame(rows)).results.select("sequence_id", "disposition").iter_rows())
+    snap = s.load(s.active())
+    want = reference.evaluate(snap, [ClaimLine(r["claim_id"], r["line_id"], r["beneficiary"], r["provider"], r["dos"],
+                                               r["source"], r["code"], tuple(r["modifiers"].split()), r["units"], i + 1)
+                                     for i, r in enumerate(rows)])
+    for i, code in enumerate(EM_CASES):
+        expected = "PAY" if EM_CASES[code] else "DENY"
+        assert got[2 * i + 2] == expected == want[2 * i + 1].disposition.value, code
+
+
+def test_y_codes_are_em_only_in_sample_data(tmp_path, store):
+    assert store.load(store.active()).synthetic
+    out = _engine(store).run(_frame([row("Z1013", "1", line_id="1"), row("Y1001", "1", line_id="2", mods="25")]))
+    assert out.results["quarantine"].to_list() == [None, None]
+    real = _real_store(tmp_path, ["Y1001"])
+    assert not real.load(real.active()).synthetic
+
+
+def test_mixing_sample_and_real_data_in_one_store_is_refused(tmp_path, sample, store):
+    real = tmp_path / "real2"
+    (real / "2027Q1" / "mue_pra").mkdir(parents=True)
+    (real / "2027Q1" / "mue_pra" / "a.csv").write_text("HCPCS/CPT Code,MUE Values,MUE Adjudication Indicator\n11111,9,1 Line\n")
+    loaded, refused = ingest.load(real, store, "t")
+    assert not loaded and "SYNTHETIC" in refused[0]
+
+
+@pytest.mark.parametrize("code, mai, reviewable", [("Z4001", 1, True), ("Z4002", 2, False), ("Z4003", 3, True)])
+def test_mue_reviewable_on_appeal_follows_mai(store, code, mai, reviewable):
+    import csv
+    limit = next(r for r in csv.DictReader(open(HERE / "sample_mue.csv"))
+                 if r["code"] == code and r["quarter"] == "2027Q1" and r["table"] == "PRA")
+    assert int(limit["mai"]) == mai
+    edits = _engine(store).run(_frame([row(code, str(int(limit["value"]) + 1))])).edits
+    assert edits["kind"].to_list() == ["MUE"] and edits["reviewable"].to_list() == [reviewable]
+
+
+# 12. the benchmark's memory figure is in real MB on every platform
+def test_peak_memory_is_in_megabytes():
+    import bench
+    block = np.ones(25_000_000)  # about 200 MB, touched
+    assert block.sum() > 0
+    assert 150 < bench.peak_memory_mb() < 6000

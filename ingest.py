@@ -294,6 +294,8 @@ def export_sample(source: Path, root: Path) -> None:
         mue.setdefault((r["quarter"], r["table"]), []).append(f"{r['code']},{r['value']},{r['mai']},sample")
     header = {"ptp": "Column 1\tColumn 2\t*\tEffective\tDeletion\tModifier\tRationale",
               "mue": "HCPCS/CPT Code,MUE Values,MUE Adjudication Indicator,MUE Rationale"}
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "SYNTHETIC").write_text("made-up sample data\n", encoding="utf-8")
     for kind, groups, suffix in (("ptp", ptp, "txt"), ("mue", mue, "csv")):
         for (quarter, table), lines in groups.items():
             folder = root / quarter / f"{kind}_{table.lower()}"
@@ -307,6 +309,10 @@ def load(root: Path, store, actor: str) -> tuple[list[dict], list[str]]:
     refusal is audited and nothing from this folder is registered (D-35: a refused file
     changes nothing, including what a later snapshot picks up)."""
     parsed_all, refused = [], []
+    try:
+        store.set_synthetic((root / "SYNTHETIC").exists())
+    except Exception as error:
+        return [], [str(error)]
     strays = stray_files(root)
     if strays:
         error = Rejected([RowError(name, 0, "UNRECOGNISED_FILE") for name in strays], len(strays))

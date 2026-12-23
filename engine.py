@@ -61,6 +61,7 @@ class Engine:
     def __init__(self, snapshot, cache: dict | None = None):
         """cache, keyed by the arrays' identity, lets a reload reuse unchanged indexes."""
         self.snapshot_id = snapshot.snapshot_id
+        self.synthetic = snapshot.synthetic
         self.ptp, self.mue, releases = {}, {}, []
         cache = {} if cache is None else cache
         for (quarter, table, kind), entry in snapshot.tables.items():
@@ -119,7 +120,8 @@ class Engine:
         number = pl.when(numeric).then(pl.col("code")).cast(pl.Int32, strict=False)
         good = good.with_columns(
             cid=pl.col("code").str.to_integer(base=36),
-            em=(pl.col("code").str.starts_with("Y") | number.is_between(99202, 99499)
+            em=((pl.col("code").str.starts_with("Y") if self.synthetic else pl.lit(False))
+                | number.is_between(99202, 99499)
                 | number.is_between(92002, 92014)).fill_null(False),
             gid=pl.struct("table", "beneficiary", "provider", "day").rank("dense").cast(pl.Int64) - 1)
         mask = np.zeros(good.height, np.int64)

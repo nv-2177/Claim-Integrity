@@ -22,8 +22,8 @@ LISTED = ANATOMIC | EM_ONLY | OTHER
 TABLE_OF = {"practitioner": "PRA", "outpatient": "OPH", "dme": "DME"}
 
 
-def _is_em(code: str) -> bool:
-    if code.startswith("Y"):
+def _is_em(code: str, synthetic: bool = False) -> bool:
+    if synthetic and code.startswith("Y"):
         return True
     return code.isdigit() and (99202 <= int(code) <= 99499 or 92002 <= int(code) <= 92014)
 
@@ -44,6 +44,7 @@ class Tables:
 
     def __init__(self, snapshot):
         self.ptp, self.mue = {}, {}
+        self.synthetic = snapshot.synthetic
         for (quarter, table, kind), entry in snapshot.tables.items():
             c, release = entry["columns"], entry["release"]
             if kind == "mue":
@@ -86,7 +87,7 @@ def validate(line: ClaimLine, tables: Tables):
     if not tables.has(quarter, TABLE_OF[source]):
         return Quarantine.NO_QUARTER, None
     modifiers &= LISTED
-    if not _is_em(code):
+    if not _is_em(code, tables.synthetic):
         modifiers -= EM_ONLY  # D-12
     return None, dict(seq=line.sequence_id, source=source, table=TABLE_OF[source], code=code,
                       mods=modifiers, units=int(float(text["units"])), quarter=quarter,

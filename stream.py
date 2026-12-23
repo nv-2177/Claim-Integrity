@@ -239,7 +239,7 @@ def subset(snapshot, lines: pl.DataFrame) -> LoadedSnapshot:
         keep = (np.isin(c["code"], wanted) if "code" in c else
                 np.isin(c["key"] // ingest.CODE_BASE, wanted) & np.isin(c["key"] % ingest.CODE_BASE, wanted))
         tables[key] = {"release": entry["release"], "columns": {n: a[keep] for n, a in c.items()}}
-    return LoadedSnapshot(snapshot.snapshot_id, tables)
+    return LoadedSnapshot(snapshot.snapshot_id, tables, snapshot.synthetic)
 
 
 def canary(snapshot, engine: Engine, rows: int = 20) -> int:

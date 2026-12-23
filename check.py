@@ -141,10 +141,17 @@ def main(argv: list[str]) -> int:
             for miss in misses:
                 print("  MISS", miss)
             failed += len(misses)
+    draft = "--draft" in argv
+    unreviewed = sum(1 for rows in load_cases().values() for r in rows if not r.get("reviewer", "").strip())
+    if unreviewed:
+        print(f"UNAPPROVED: {unreviewed} case lines have no reviewer sign-off")
     root = os.environ.get("NCCI_DATA_DIR")
-    if not root or not (Path(root) / "set_b_cases.csv").exists():
+    no_b = not root or not (Path(root) / "set_b_cases.csv").exists()
+    if no_b:
         print("set B: NOT RUN (needs real CMS files and set_b_cases.csv)")
-    return 1 if failed else 0
+    if (unreviewed or no_b) and draft:
+        print("--draft: unreviewed cases and a missing set B are tolerated; this is not a release check")
+    return 1 if failed or ((unreviewed or no_b) and not draft) else 0
 
 
 if __name__ == "__main__":

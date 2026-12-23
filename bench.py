@@ -42,6 +42,7 @@ PTP_ROWS, MUE_ROWS, BATCHES, SEED = 2_400_000, 9_000, 10, 20261222
 def build_tables(store: Store, ptp_rows: int = PTP_ROWS) -> None:
     """Made-up tables in the compiled format, sized like a quarter of the large CMS files.
     Column one always sorts before column two, so the edits contain chains but no loops."""
+    store.set_synthetic(True)  # made-up tables: D-12 treats Y codes as E/M
     ids = np.array([ingest.encode(c) for c in CODES], np.int64)
     ids.sort()
     for q, quarter in enumerate(QUARTERS):
@@ -126,7 +127,7 @@ def peak_memory_mb() -> float:
     peak = getattr(info, "peak_wset", None)
     if peak is None:
         import resource
-        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * (1 if sys.platform == 'darwin' else 1024)
     return peak / 2 ** 20
 
 
@@ -189,6 +190,7 @@ def reload_folders(store: Store, root: Path) -> list[Path]:
     for variant in ("changed", "original", "corrupt"):
         folder = root / variant / "2027Q1" / "ptp_pra"
         folder.mkdir(parents=True)
+        (root / variant / "SYNTHETIC").write_text("made-up\n")
         flipped = pl.col("ind") if variant != "changed" else 1 - pl.col("ind")
         lines = base.select(pl.concat_str(
             [text("a"), text("b"), pl.lit(""), pl.col("eff").cast(pl.String),

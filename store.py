@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS releases(
   PRIMARY KEY(quarter, table_type, kind, release));
 CREATE TABLE IF NOT EXISTS snapshots(snapshot_id TEXT PRIMARY KEY, body TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS active_stack(position INTEGER PRIMARY KEY, snapshot_id TEXT);
+CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS audit(
   seq INTEGER PRIMARY KEY, at TEXT, actor TEXT, action TEXT, detail TEXT,
   previous TEXT, hash TEXT);
@@ -42,6 +43,7 @@ class LoadedSnapshot:
     snapshot_id: str
     # (quarter, table, kind) -> {"release": int, "columns": {name: read-only array}}
     tables: dict[tuple[str, str, str], dict]
+    synthetic: bool = False  # made-up sample tables: D-12 treats any Y code as E/M only then
 
 
 def content_hash(quarter: str, table: str, kind: str, columns: dict[str, np.ndarray]) -> str:
@@ -92,6 +94,22 @@ class Store:
             raise
         finally:
             db.close()
+
+    def is_synthetic(self) -> bool | None:
+        """True for made-up sample data, False for real data, None while empty."""
+        with self._transaction() as db:
+            row = db.execute("SELECT value FROM settings WHERE name='synthetic'").fetchone()
+        return None if row is None else row["value"] == "1"
+
+    def set_synthetic(self, flag: bool) -> None:
+        """Fix the kind of data this store holds; sample and real data never mix."""
+        current = self.is_synthetic()
+        if current is not None and current != flag:
+            raise StoreError("this store holds " + ("SYNTHETIC sample" if current else "real") + " data; "
+                             "do not mix it with " + ("real" if current else "SYNTHETIC sample") + " data")
+        if current is None:
+            with self._transaction() as db:
+                db.execute("INSERT OR IGNORE INTO settings VALUES('synthetic', ?)", ("1" if flag else "0",))
 
     # audit ---------------------------------------------------------------
 
@@ -223,7 +241,7 @@ class Store:
             except (OSError, ValueError, KeyError) as error:
                 raise StoreError(f"compiled table {quarter} {table} {kind} is unreadable") from error
             tables[(quarter, table, kind)] = {"release": release, "hash": digest, "columns": columns}
-        return LoadedSnapshot(snapshot_id, tables)
+        return LoadedSnapshot(snapshot_id, tables, bool(self.is_synthetic()))
 
     # activation ----------------------------------------------------------
 
