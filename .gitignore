@@ -6,3 +6,4 @@ __pycache__/
 ncci_data/
 set_b_cases.csv
 .local/
+.coverage
