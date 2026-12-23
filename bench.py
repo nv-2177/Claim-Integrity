@@ -206,7 +206,7 @@ def reload_folders(store: Store, root: Path) -> list[Path]:
 
 
 def reload_proof(work: Path, lines: int = 1_000_000, reloads: int = 20, ptp_rows: int = PTP_ROWS,
-                 batch_lines: int = 5_000, interval: float = 0.75) -> dict:
+                 batch_lines: int = 5_000, interval: float = 0.75, full_speed: bool = False) -> dict:
     """Stream `lines` at a fixed offered rate while reloading `reloads` times and offering one
     corrupt file. `work` must be outside the repository (ingestion refuses otherwise)."""
     store = Store(work / "store")
@@ -221,10 +221,28 @@ def reload_proof(work: Path, lines: int = 1_000_000, reloads: int = 20, ptp_rows
     out = work / "out"
     out.mkdir()
     swaps, refused, stop = [], [], threading.Event()
+    interval = 0 if full_speed else interval
     span = interval * len(batches)
     begin = time.perf_counter()
+    done = threading.Event()
 
     def reloader():
+        if full_speed:  # back to back for as long as the stream runs; the corrupt file goes second
+            count = 0
+            while not done.is_set():
+                if count == 1:
+                    before = live.engine.snapshot_id
+                    try:
+                        live.reload(corrupt)
+                    except stream.ReloadError as error:
+                        refused.append((str(error), live.engine.snapshot_id == before == store.active()))
+                else:
+                    started = time.perf_counter()
+                    snapshot = live.reload(changed if len(swaps) % 2 == 0 else original)
+                    swaps.append({"snapshot": snapshot, "seconds": time.perf_counter() - started,
+                                  "done_at": time.perf_counter() - begin})
+                count += 1
+            return
         for i in range(reloads + 1):
             time.sleep(max(0, begin + span * i / (reloads + 3) - time.perf_counter()))
             if i == reloads // 2:
@@ -265,6 +283,7 @@ def reload_proof(work: Path, lines: int = 1_000_000, reloads: int = 20, ptp_rows
             used.append(engine.snapshot_id)
         finished = ended - begin
     finally:
+        done.set()
         threads[0].join()
         stop.set()
         threads[1].join()
@@ -310,9 +329,10 @@ def kill_and_restart(work: Path, lines: int = 200_000, batches: int = 100) -> di
             **stream.reconcile(frame, stream.read_output(out))}
 
 
-def reload_passed(report: dict, reloads: int) -> bool:
+def reload_passed(report: dict, reloads: int, at_least: bool = False) -> bool:
+    during = report["reloads_during_run"]
     return (report["lost"] == report["duplicated"] == report["unaccounted"] == 0
-            and report["source_line_mismatches"] == 0 and report["reloads_during_run"] == reloads
+            and report["source_line_mismatches"] == 0 and (during >= reloads if at_least else during == reloads)
             and report["corrupt_refused_and_active_unchanged"] and report["batches_with_mixed_snapshots"] == 0
             and report["edits_from_wrong_quarter"] == 0 and report["longest_processing_pause_ms"] < 100
             and report["longest_interpreter_stall_ms"] < 100)
@@ -325,17 +345,20 @@ def main() -> int:
     parser.add_argument("--out", default="bench_results.json")
     parser.add_argument("--work", default=str(HERE / ".local" / "bench"))
     parser.add_argument("--reload", action="store_true", help="run the hot-reload proof instead")
+    parser.add_argument("--full-speed", action="store_true", help="with --reload: no pacing, reloads run continuously")
     parser.add_argument("--cold-child", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.reload:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            report = {"reload": reload_proof(Path(folder), args.lines),
+            report = {"reload": reload_proof(Path(folder), args.lines, full_speed=args.full_speed),
                       "kill_restart": kill_and_restart(Path(folder))}
-        out = "reload_results.json" if args.out == "bench_results.json" else args.out
+        default = "reload_full_speed_results.json" if args.full_speed else "reload_results.json"
+        out = default if args.out == "bench_results.json" else args.out
         Path(out).write_text(json.dumps(report, indent=1))
         print(json.dumps(report, indent=1))
         restarted = report["kill_restart"]
-        ok = reload_passed(report["reload"], 20) and restarted["lost"] == restarted["duplicated"] == 0
+        ok = (reload_passed(report["reload"], 2, at_least=True) if args.full_speed
+              else reload_passed(report["reload"], 20)) and restarted["lost"] == restarted["duplicated"] == 0
         print("reload proof:", "PASS" if ok else "FAIL")
         return 0 if ok else 1
     work = Path(args.work)

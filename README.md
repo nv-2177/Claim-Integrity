@@ -11,9 +11,10 @@ studio and UI are not built. See [PROGRESS.md](PROGRESS.md) for measured results
 python -m pip install -r requirements.txt
 python -m pytest -q
 python ingest.py --sample --activate
-python check.py            # precision and recall
+python check.py --draft    # precision and recall (without --draft it fails until cases are reviewed and set B has run)
 python bench.py            # 1,000,000-line benchmark, a few minutes
-python bench.py --reload   # hot-reload proof, a few minutes
+python bench.py --reload   # hot-reload proof, paced
+python bench.py --reload --full-speed   # same, with no pacing
 ```
 
 See [DATA.md](DATA.md) (sources and decisions), [REQUIREMENTS.md](REQUIREMENTS.md) and

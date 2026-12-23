@@ -16,7 +16,7 @@ against the official statement. Status: done, part, todo.
 | Vectorised PTP and MUE engine | engine.py | test_engine.py | done |
 | Precision and recall by set, type, indicator | check.py | test_gold_precision_and_recall | part: set B not run, cases unapproved |
 | Claim stream from DE-SynPUF | claims.py | test_reload.py | part: files not received |
-| Late lines produce versioned adjustments | stream.py | test_late_line_emits_a_superseding_adjustment | part: history is held in memory, lost on restart |
+| Late lines produce versioned adjustments | stream.py | test_late_line_emits_a_superseding_adjustment | done: history and versions are kept in claims.db (ledger.py) |
 | 1,000,000 lines under 60 s (target 20 s) | bench.py, bench_results.json | run `python bench.py` | part: 12.1 s worst on made-up data |
 | Hot reload, 0 lost or duplicated, pause < 100 ms | stream.py, store.py, app.py | test_reload_proof_and_worker_restart | done on made-up data |
 | Rule studio: draft, version, conflicts, simulate, approve | rules.py, assistant.py | test_rules.py | todo (P6) |

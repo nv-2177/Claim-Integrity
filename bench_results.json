@@ -19,40 +19,40 @@
   "2027Q1 PRA ptp": 2400000
  },
  "machine": {
-  "platform": "Windows-10-10.0.26300-SP0",
-  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
-  "physical_cores": 12,
-  "logical_cores": 16,
-  "ram_gb": 15.7,
-  "python": "3.11.9",
+  "platform": "macOS-26.2-arm64-arm-64bit-Mach-O",
+  "processor": "arm",
+  "physical_cores": 10,
+  "logical_cores": 10,
+  "ram_gb": 16.0,
+  "python": "3.14.7",
   "polars": "2.2.0",
   "numpy": "2.4.6"
  },
  "cold": {
   "load_s": {
-   "median": 0.823,
-   "worst": 1.082
+   "median": 0.269,
+   "worst": 0.313
   },
   "matching_s": {
-   "median": 7.361,
-   "worst": 8.71
+   "median": 2.822,
+   "worst": 3.123
   },
   "end_to_end_s": {
-   "median": 8.717,
-   "worst": 10.017
+   "median": 3.282,
+   "worst": 3.561
   }
  },
  "warm": {
   "matching_s": {
-   "median": 11.083,
-   "worst": 11.203
+   "median": 2.771,
+   "worst": 2.81
   },
   "end_to_end_s": {
-   "median": 11.829,
-   "worst": 12.115
+   "median": 2.929,
+   "worst": 2.967
   }
  },
- "peak_memory_mb": 1781,
+ "peak_memory_mb": 1669,
  "edit_rates": {
   "injected_mue": {
    "lines": 2835,
@@ -66,8 +66,8 @@
   },
   "natural": {
    "lines": 992851,
-   "denied": 77298,
-   "denial_rate": 0.0779
+   "denied": 77515,
+   "denial_rate": 0.0781
   }
  },
  "accuracy_on_benchmarked_path": {

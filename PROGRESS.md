@@ -52,3 +52,18 @@ Full-size test: `PRECEPT_FULL=1 python -m pytest test_reload.py -k proof`.
 - Confirm D-29 (loops) and the D-13 LT+RT reading
 
 Stopped after Phase 5, as instructed. Next: Phase 6 (rule studio).
+
+## Hostile-judge fixes (findings 1-15)
+
+Each has a test in `test_fixes.py` (or `test_reload.py`): a refused folder registers nothing; big
+same-day groups no longer use memory quadratic in group size (10,000 lines: 180 MB); only ASCII
+modifiers and codes are valid; snapshot bodies are checked against their id and the audit chain can be
+keyed (`PRECEPT_AUDIT_KEY`); re-activating the active snapshot adds nothing to the rollback stack;
+upper-case extensions are read and stray files refuse the folder; bad DE-SynPUF dates pass through to
+BAD_DATE; a job records input, batch count and snapshot in `job.json`; results say "no published MUE";
+`check.py` fails unless `--draft`; "any Y code is E/M" only applies to a store marked SYNTHETIC; API
+lines, results and ids live in `claims.db` and an `Idempotency-Key` header makes retries add nothing.
+
+Re-run on this Mac (Apple arm, 10 cores): 1M-line benchmark worst 3.56 s; paced reload proof longest
+pause 6.9 ms; full-speed reload proof (1M lines in 7.7 s, 6 reloads, one corrupt file) longest pause 8.9 ms.
+Not changed: set B and DE-SynPUF still need real files; cases still need a reviewer.

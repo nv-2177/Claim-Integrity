@@ -444,3 +444,10 @@ def test_reload_proof_and_worker_restart(tmp_path):
     restarted = bench.kill_and_restart(tmp_path, lines=200_000 if full else 4_000, batches=40)
     assert restarted["lost"] == restarted["duplicated"] == restarted["unaccounted"] == 0
     assert restarted["committed_before_kill"] and restarted["batches_redone_after_restart"]
+
+
+def test_full_speed_reload_proof(tmp_path):
+    """No pacing: batches go back to back while reloads run continuously."""
+    report = bench.reload_proof(tmp_path, lines=600_000, ptp_rows=20_000, batch_lines=2_000, full_speed=True)
+    assert report["offered_batch_interval_s"] == 0
+    assert bench.reload_passed(report, 1, at_least=True), report
