@@ -285,16 +285,21 @@ def export_sample(source: Path, root: Path) -> None:
 
 
 def load(root: Path, store, actor: str) -> tuple[list[dict], list[str]]:
-    """Register every release under root. A refused release is audited and skipped."""
-    loaded, refused = [], []
+    """Register every release under root, all or nothing. If any release is refused, each
+    refusal is audited and nothing from this folder is registered (D-35: a refused file
+    changes nothing, including what a later snapshot picks up)."""
+    parsed_all, refused = [], []
     for quarter, kind, table, paths in release_folders(root):
         name = f"{quarter} {kind.upper()} {table}"
         try:
-            parsed = parse_release(root, quarter, kind, table, paths)
+            parsed_all.append((name, parse_release(root, quarter, kind, table, paths)))
         except Rejected as error:
             store.record_rejection(actor, name, error)
             refused.append(f"{name}: {error}")
-            continue
+    if refused:
+        return [], refused
+    loaded = []
+    for name, parsed in parsed_all:
         record = store.register(parsed, actor)
         total = lambda attr: sum(getattr(f, attr) for f in parsed.files)
         loaded.append(dict(
