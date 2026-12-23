@@ -30,7 +30,7 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [x] DONE  Judge failures 1-15 fixed; 207 tests pass
 - [x] DONE  Coverage 93% overall, 90% gate in .coveragerc. [ ] TODO  CI; mutation tests beyond the five planted rule bugs
 - [x] DONE  Fresh clone passes (207 tests, service starts, sign-in works). [ ] TODO  Docker image never built (daemon not running); check.py exits 1 until cases are reviewed and set B runs
-- [ ] TEAM  Push the local commits (repo access for dhakshikaks)
+- [ ] TEAM  Push the local commits: collaborator access granted, but `git push` still returns 403 for the saved credential `dhakshikaks`
 
 ## Rule editor (10%)
 - [x] DONE  Plain-language authoring, with offline templates (LLM route only tested with a stand-in server)
@@ -59,4 +59,9 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - TEAM  MUE CSVs (PRA, OPH, DME) for 2026Q4 and 2027Q1; 2026Q4 OPH PTP part f1; DE-SynPUF carrier/outpatient files (the folder is empty)
 - TEAM  Real-data benchmark, both reload proofs and precision/recall (blocked by the MUE files)
 - TEAM  Reviewer for gold_cases.csv (a teammate, later); push access
-- TODO  Drive the UI in a real browser; build the Docker image; CI; no TLS/MFA in the service
+- DONE  UI driven in headless Chromium (test_browser.py); Docker image built and run. TODO  CI has not run on GitHub; other browsers; no TLS/MFA in the service
+
+## Added this round
+- [x] DONE  Decision certificate + verify.py; judge challenge; replay under any held release; quarter radar; rollback lists affected results; break-it panel (separate demo store); guided demo with reset; DEMO.md; LIMITATIONS.md
+- [x] DONE  Docker image built and run; CI workflow written
+- [ ] TEAM  Real data stays TEAM as instructed (MUE files, 2026Q4 OPH f1, DE-SynPUF); every result is on made-up data

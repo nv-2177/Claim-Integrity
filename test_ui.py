@@ -39,3 +39,10 @@ def test_script_never_writes_server_text_as_html():
 @pytest.mark.skipif(not shutil.which("node"), reason="node is not installed")
 def test_script_parses():
     assert subprocess.run(["node", "--check", str(UI / "app.js")], capture_output=True).returncode == 0
+
+
+def test_limitations_page_is_served_and_linked(tmp_path, store):
+    c = TestClient(app.create_app(str(store.root), str(tmp_path / "in")))
+    page = c.get("/limitations")
+    assert page.status_code == 200 and "made-up data" in page.text and "no human reviewer" in page.text
+    assert 'href="/limitations"' in (UI / "index.html").read_text()

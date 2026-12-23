@@ -5,44 +5,44 @@
  "rules_that_failed_their_tests": [],
  "rules_that_fired_at_least_once": 474,
  "edits_by_kind": {
-  "PTP": 45892,
+  "PTP": 45657,
   "CUSTOM": 19304,
   "MUE": 37287,
   "CUSTOM_REVIEW": 8911,
-  "BYPASS": 11537
+  "BYPASS": 11781
  },
- "snapshot": "S-e6538c060b77",
- "gates_seconds": 140.8,
+ "snapshot": "S-573b4d591983",
+ "gates_seconds": 140.1,
  "gate_seconds_by_step": {
   "create": 0.3,
-  "test": 7.2,
+  "test": 6.8,
   "approve": 1.4,
-  "simulate": 131.9
+  "simulate": 131.7
  },
- "engine_build_s": 0.14,
+ "engine_build_s": 0.15,
  "with_rules": {
-  "median": 3.585,
-  "worst": 3.67,
-  "matching_median_s": 3.369
+  "median": 3.522,
+  "worst": 3.539,
+  "matching_median_s": 3.286
  },
- "without_rules_end_to_end_s": 3.186,
+ "without_rules_end_to_end_s": 3.137,
  "accuracy_on_benchmarked_path": {
   "lines_checked": 12049,
   "disagreements": 0
  },
- "peak_memory_mb": 3259,
+ "peak_memory_mb": 3075,
  "cold_with_rules": {
   "load_s": {
-   "median": 0.216,
-   "worst": 0.291
+   "median": 0.214,
+   "worst": 0.327
   },
   "matching_s": {
-   "median": 3.42,
-   "worst": 3.423
+   "median": 3.478,
+   "worst": 3.624
   },
   "end_to_end_s": {
-   "median": 3.848,
-   "worst": 4.009
+   "median": 3.893,
+   "worst": 4.243
   }
  }
 }

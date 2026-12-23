@@ -3,7 +3,7 @@ ENV PYTHONUNBUFFERED=1 PRECEPT_STORE=/data/store PRECEPT_INCOMING=/data/incoming
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY *.py *.csv ./
+COPY *.py *.csv LIMITATIONS.md ./
 COPY ui ui
 COPY docker-entrypoint.sh .
 RUN useradd -m precept && mkdir -p /data && chown precept /data

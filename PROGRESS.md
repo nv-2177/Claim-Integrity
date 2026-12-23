@@ -100,3 +100,17 @@ Sign-in (D-49): `auth.py`, 12 tests. UI (`ui/`): claim explorer with trace, rule
 **The UI was not driven in a browser** (none available): only served, parsed and cross-checked against the API tests.
 Coverage 93% (bench.py included, 90% gate in `.coveragerc`). Fresh clone: 207 tests pass, service starts through
 `docker-entrypoint.sh`, sign-in and the page work. Docker image not built (daemon not running).
+
+## Proof features, browser, Docker, CI (this round, all made-up data)
+
+- Push: 22 commits were scanned (no keys, no CMS data, no CPT descriptions, a test-only password in tests, `.coverage` untracked);
+  `git push origin main` was refused with **403 for account `dhakshikaks`** even though collaborator access was granted. Nothing was force pushed.
+- Proof (D-50, D-51): certificates checked by `verify.py` (60 random one-byte changes and a forged id all rejected), judge
+  challenge, replay, radar, rollback impact, eight break-it attacks on a separate demo store. `test_proof.py` (15 tests).
+- `test_browser.py` drives every control in headless Chromium: it found two real bugs (a 500 when a demo reset raced
+  running attacks; the guided demo failing for a user without the author role). Both fixed.
+- Docker: image built, container healthy, runs as a non-root user, certificate from inside it verifies. CI (`.github/workflows/ci.yml`) is
+  written but has **not run**.
+- Re-run: 223 tests pass; coverage 92% (verify.py runs in a subprocess so its lines are not counted); 1M lines worst 3.54 s;
+  500 rules worst warm 3.54 s, cold 4.24 s; paced reload proof 20 reloads, 0 lost, longest pause 7.9 ms; full-speed proof 20 reloads
+  in 3 passes, 0 lost, longest pause 8.4 ms.

@@ -26,9 +26,12 @@ The line-by-line check of PS3.txt is at the end of this file.
 | Rule studio: generated boundary tests, old-vs-new simulation | rules.py, rulebook.py | test_rules.py (5 planted-bug mutations, simulation) | done |
 | Custom rules in both engines | engine_rules.py, reference.py | engine-vs-reference fuzz in test_rules.py | done |
 | API: claims, results, releases, activate, rollback, health, rules, audit | app.py | test_fixes.py, test_rules_api.py, test_auth.py | done; sign-in and roles (D-49); the claim feed itself is open |
-| UI screens | ui/ | test_ui.py | part: built and served; **not driven in a browser** |
+| UI screens | ui/ | test_ui.py, test_browser.py | done: every control driven in headless Chromium |
+| Proof: decision certificate and separate verifier | proof.py, verify.py | test_proof.py (one-byte-change and forgery tests) | done (D-50) |
+| Proof: judge challenge, replay, quarter radar, rollback impact, break-it | proof.py, app.py, ui/ | test_proof.py, test_browser.py | done (D-51) |
+| Guided demo with reset, demo script, limitations page | ui/app.js, DEMO.md, LIMITATIONS.md | test_browser.py, test_ui.py | done |
 | Advisory insights (optional) | insights.py | | todo (P7) |
-| Release checks, coverage 90%+, Docker, docs | check.py, Dockerfile, README.md, AI_USE.md, .coveragerc | `coverage report` | part: 93% coverage; Dockerfile **not built**; check.py fails until cases are reviewed and set B runs |
+| Release checks, coverage 90%+, Docker, docs | check.py, Dockerfile, README.md, AI_USE.md, .coveragerc | `coverage report` | done: 92% coverage; Docker image built and run; CI written, not yet run on GitHub; check.py fails until cases are reviewed and set B runs |
 
 ## Gaps and contradictions found in the brief
 

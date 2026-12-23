@@ -1,47 +1,69 @@
 # PRECEPT
 
-A high-throughput claim rules engine for CMS NCCI PTP and MUE edits.
-No rule goes live untested, and every decision can be replayed and explained.
+A high-throughput claim rules engine for CMS NCCI PTP and MUE edits, with a rule studio, sign-in,
+a web UI, and proof tools: every decision can be replayed, explained, and checked by a separate verifier.
 
-**Status:** engine, stream, benchmark, hot reload, rule studio, sign-in with roles and a web UI work on
-made-up data. Real CMS PTP files for 2027Q1 (and 2026Q4 practitioner) load and reconcile; MUE files and
-DE-SynPUF claims were not available, so nothing has run end to end on real data. See GAPS.md. See [PROGRESS.md](PROGRESS.md) for measured results.
+**Status.** Everything works on **made-up data**. Real CMS PTP files for 2027Q1 and 2026Q4 practitioner
+load and reconcile, but MUE files and DE-SynPUF claims were not available, so nothing has run end to end
+on real data. Read [LIMITATIONS.md](LIMITATIONS.md) before trusting any number. Measured results:
+[PROGRESS.md](PROGRESS.md). Open items: [GAPS.md](GAPS.md). Five-minute walkthrough: [DEMO.md](DEMO.md).
+
+## Run the tests (Python 3.14)
 
 ```
-python -m pip install -r requirements.txt
-python -m pytest -q
-python ingest.py --sample --activate
-python check.py --draft    # precision and recall (without --draft it fails until cases are reviewed and set B has run)
-python bench.py            # 1,000,000-line benchmark, a few minutes
-python bench.py --reload   # hot-reload proof, paced
-python bench.py --reload --full-speed   # same, with no pacing, at least 20 reloads
-python bench.py --rules 500             # 1M lines with 500 rules that passed the gates
-python -m coverage run -m pytest -q && python -m coverage report   # 93% with bench.py included, fails under 90%
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt -r requirements-dev.txt
+python -m playwright install chromium          # only for the browser test; without it that test skips
+python -m coverage run -m pytest -q -p no:cacheprovider && python -m coverage report   # fails under 90%
+python check.py --draft     # precision/recall; without --draft it exits 1 until the cases are reviewed and set B has run
 ```
 
-Run the service and the UI (made-up sample tables, one admin user):
+## Benchmarks (made-up tables, a few minutes each)
+
+```
+python bench.py                          # 1,000,000 lines, 5 cold and 5 warm runs, must finish under 60 s
+python bench.py --rules 500              # same with 500 custom rules that went through the gates
+python bench.py --reload                 # hot-reload proof, paced, 20 reloads
+python bench.py --reload --full-speed    # no pacing, at least 20 reloads
+```
+
+## Run the service and the UI
 
 ```
 export PRECEPT_STORE=$PWD/.local/store PRECEPT_INCOMING=$PWD/.local/incoming
 python ingest.py --sample --store $PRECEPT_STORE --activate
 PRECEPT_PASSWORD='a long password' python auth.py add alice author,approver,auditor --store $PRECEPT_STORE
-python -m uvicorn app:create_app --factory      # then open http://127.0.0.1:8000/
+python -m uvicorn app:create_app --factory      # open http://127.0.0.1:8000/
 ```
 
-Roles: author drafts, tests and simulates; approver approves, activates and loads releases; auditor reads the audit log.
-Nobody can approve a rule they wrote. Use a TLS proxy in front; there is no TLS, MFA or password reset here.
+Roles: **author** drafts, tests and simulates rules; **approver** approves, activates, loads releases and rolls back;
+**auditor** reads the audit log. Nobody can approve a rule they wrote. No TLS, MFA or password reset: put a TLS proxy in front.
+Set `PRECEPT_AUDIT_KEY` to sign the audit chain and certificates.
 
-Docker (written, **not built**: the Docker daemon was not running when this was prepared):
-`docker build -t precept . && docker run -p 8000:8000 -v precept:/data -e PRECEPT_SAMPLE=1 -e PRECEPT_ADMIN_USER=alice -e PRECEPT_PASSWORD='a long password' precept`
-
-Real CMS files (keep them outside the repository):
+**Docker** (built and run; healthy, non-root):
 
 ```
-# <root>/<quarter>/ptp_pra, ptp_oph (*.txt, all parts of the quarter) and mue_pra, mue_oph, mue_dme (*.csv)
+docker build -t precept .
+docker run -p 8000:8000 -v precept:/data -e PRECEPT_SAMPLE=1 -e PRECEPT_ADMIN_USER=alice -e PRECEPT_PASSWORD='a long password' precept
+```
+
+## What is on the screens
+
+Claims (send lines, trace every edit, download a **decision certificate**) · Rule studio (plain-language draft,
+conflict check, generated tests, approval, shadow, activate, rollback) · Simulator · Releases (load, roll back and
+see **which results the bad release affected**) · Evidence (audit chain, replay) · Proof (**judge challenge**: both
+engines side by side; **replay** under any held release; **quarter change radar**; **break-it** on a separate demo store) ·
+Guided demo with reset.
+
+Check a certificate anywhere: `python verify.py certificate-1.json` (standard library only; one changed byte fails).
+
+## Real CMS files (keep them outside the repository)
+
+```
+# <root>/<quarter>/ptp_pra, ptp_oph (*.txt, every part of the quarter) and mue_pra, mue_oph, mue_dme (*.csv)
 python ingest.py <root> --store <store> --activate
-NCCI_DATA_DIR=<root> python build_real_cases.py     # set B, 20 PTP + 20 MUE cases, counts only
-```
+NCCI_DATA_DIR=<root> python build_real_cases.py     # set B, counts only
 ```
 
-See [DATA.md](DATA.md) (sources and decisions), [REQUIREMENTS.md](REQUIREMENTS.md) and
-[PROGRESS.md](PROGRESS.md). All codes in this repository are made up. No PHI.
+See [DATA.md](DATA.md) (sources and decisions), [REQUIREMENTS.md](REQUIREMENTS.md), [AI_USE.md](AI_USE.md).
+All codes in this repository are made up. No PHI. No CMS data or code descriptions are stored here.

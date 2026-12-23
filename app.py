@@ -14,7 +14,7 @@ from pathlib import Path
 import polars as pl
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -116,6 +116,10 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
         return reply
 
     app.mount("/ui", StaticFiles(directory=Path(__file__).parent / "ui", html=True), name="ui")
+
+    @app.get("/limitations", include_in_schema=False)
+    def limitations():
+        return PlainTextResponse((Path(__file__).parent / "LIMITATIONS.md").read_text(encoding="utf-8"), media_type="text/markdown; charset=utf-8")
 
     @app.get("/", include_in_schema=False)
     def home():

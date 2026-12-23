@@ -12,7 +12,7 @@
   "adjustments": 0,
   "batches": 600,
   "passes": 3,
-  "run_s": 27.23,
+  "run_s": 23.14,
   "offered_batch_interval_s": 0,
   "reloads_completed": 21,
   "reloads_during_run": 20,
@@ -21,10 +21,10 @@
   "batches_with_mixed_snapshots": 0,
   "edits_from_wrong_quarter": 0,
   "longest_processing_pause_ms": 8.4,
-  "longest_interpreter_stall_ms": 14.6,
-  "batch_ms_median": 43.1,
-  "batch_ms_worst": 106.8,
-  "reload_s_worst": 1.45
+  "longest_interpreter_stall_ms": 6.7,
+  "batch_ms_median": 36.9,
+  "batch_ms_worst": 82.2,
+  "reload_s_worst": 1.11
  },
  "kill_restart": {
   "committed_before_kill": 25,
