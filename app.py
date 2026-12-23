@@ -71,6 +71,13 @@ class Replay(BaseModel):
     snapshot_id: str = Field(max_length=32)
 
 
+class ReleaseReplay(BaseModel):
+    original: str = Field(max_length=32)
+    replacement: str = Field(max_length=32)
+    lines: list[Line] | None = Field(None, max_length=500)
+    recent: int | None = Field(None, ge=1, le=500)
+
+
 class Login(BaseModel):
     user: str = Field(max_length=64)
     password: str = Field(max_length=128)
@@ -237,6 +244,13 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
     @app.post("/replay")
     def replay(body: Replay, user: str = Depends(need(*ANY))):
         return guarded(lambda: proof.replay(body.sequence_id, body.snapshot_id))
+
+    @app.post("/replay/releases")
+    def replay_releases(body: ReleaseReplay, user: str = Depends(need(*ANY))):
+        if (body.lines is None) == (body.recent is None) or (body.lines is not None and not body.lines):
+            raise HTTPException(422, "give either lines (up to 500) or recent (how many stored lines to use)")
+        lines = None if body.lines is None else [{"seq": i, **l.model_dump()} for i, l in enumerate(body.lines, 1)]
+        return guarded(lambda: proof.release_replay(body.original, body.replacement, lines, body.recent))
 
     @app.get("/radar")
     def radar(old: str, new: str, old_quarter: str | None = None, new_quarter: str | None = None,

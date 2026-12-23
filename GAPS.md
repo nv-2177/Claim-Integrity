@@ -25,10 +25,10 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [x] DONE  Paced reload proof, restart and persistence fixes (made-up data: 20 reloads, 0 lost, longest pause 8.8 ms; real 2027Q1 tables and carrier claims: 20 reloads, 0 lost, longest pause 7.7 ms)
 - [x] DONE  Full-speed proof with at least 20 reloads (made-up data: 21 reloads, 0 lost, longest pause 9.4 ms; real: 20 reloads in 7 passes, 0 lost, longest pause 5.3 ms)
 - [x] DONE  Rollback lists the results affected by the bad release
-- [ ] TEAM  Replay original against replacement (R1) table and list changed decisions
+- [x] DONE  Replay claims under an original and a replacement (R1) release and list the changed decisions: `POST /replay/releases`, both engines, Proof tab, made-up data (test_proof.py `test_release_replay_*`, test_browser.py; D-53)
 
 ## Code quality and tests (15%)
-- [x] DONE  Judge failures 1-15 fixed; 417 tests pass (2026-12-23)
+- [x] DONE  Judge failures 1-15 fixed; 423 tests pass, coverage 93% (2026-12-23)
 - [x] DONE  Coverage 92% overall, 90% gate in .coveragerc. CI green on the last three runs (gh run list). Mutation tests beyond the five planted bugs: mutate.py, test_mutation_gaps.py, test_mutate.py; seed 7: 123/123 killed after fixes, 5 justified equivalents listed; seed 99 before fixes: 88.8% (sampled, not exhaustive)
 - [x] DONE  Fresh clone passes (earlier round; not rerun after this round's changes). Docker image built and run with the API key; check.py exits 1 until cases are reviewed and set B runs
 - [x] DONE  Pushed to origin/main; .coverage no longer tracked (git ls-files .coverage is empty)

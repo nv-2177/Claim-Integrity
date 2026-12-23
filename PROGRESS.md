@@ -1,8 +1,30 @@
 # Progress
 
+## Current status (2026-12-23)
+
+The sections below are the build log, written as the work went. Where they say real files were "not received" or a
+check was "not run", this section replaces them.
+
+- Tests: 423 pass, coverage 93% (`python -m coverage run -m pytest`, 90% gate). CI on GitHub Actions: 13 runs up to
+  3aac075, 10 passed; the 3 failures were each fixed by the next commit.
+- Real data, 2027Q1: PTP practitioner (2,641,856 rows), PTP outpatient (1,871,935), MUE practitioner (15,275), outpatient (15,225),
+  DME (3,154) loaded with 0 refused rows; PTP practitioner 2026Q4 (2,637,645) loaded too. Missing: MUE 2026Q4, PTP outpatient
+  2026Q4 part f1, DE-SynPUF outpatient file.
+- Real benchmark, 1,000,000 lines from DE-SynPUF carrier samples 1A and 1B on the 2027Q1 tables (`bench_real_results.json`):
+  worst cold 1.62 s, worst warm 1.46 s, peak 1,542 MB, 0 disagreements with the reference on 5,584 lines checked. Natural lines
+  19.02% denied; injected PTP scenarios 38.00%; injected MUE scenarios 97.82%. Reload proofs on real tables: paced, 20 reloads, 0 lost,
+  longest pause 7.7 ms; full speed, 20 reloads in 7 passes, 0 lost, longest pause 5.3 ms.
+- Made-up benchmark (`bench_results.json`): worst 4.09 s; 500 rules: warm 4.41 s, cold 4.58 s; paced reload 20 reloads, longest pause 8.8 ms;
+  full speed 21 reloads, 9.4 ms.
+- Cases: set A 337 and set C 53 (1,057 lines); set B 36 cases built from real rows (not hand checked). Teammate sample review:
+  55 cases signed, 27 disputed, 947 lines with no reviewer.
+- Decisions added since the log below: D-16, D-27 and D-29 additions, D-52 (modifiers on E/M-type codes), D-53 (release replay).
+- `reference.py` was rewritten from DATA.md and schemas.py alone and agrees with the engine on 100,000 random lines.
+
+
 ## Phase 1: contracts and truth set (built; cases NOT approved)
 
-326 synthetic (A) and 53 adversarial (C) cases. Set B needs CMS files.
+326 synthetic (A) and 53 adversarial (C) cases at the time (now 337 and 53). Set B needs CMS files (built since: 36 cases).
 
 ## Phase 2: ingestion and version store (built, at gate)
 
@@ -11,7 +33,7 @@ A corrupt file is refused. A made-up 2.4M-row PTP table ingested in 1.5 s on the
 laptop (ingestion only, not the claim benchmark).
 
 Gate still open:
-- [ ] Loads **real** CMS files (none received yet)
+- [x] Loads **real** CMS files (loaded 2026-12-23; see Current status)
 
 Due before the Phase 3 gate:
 - [ ] A teammate who will not write the engine reviews the cases (`reviewer` column)
@@ -97,9 +119,9 @@ Cold start with 500 rules (new process, store open, snapshot load and verify, en
 load 0.29 s (made-up data).
 
 Sign-in (D-49): `auth.py`, 12 tests. UI (`ui/`): claim explorer with trace, rule studio, simulator, releases, evidence; `test_ui.py`.
-**The UI was not driven in a browser** (none available): only served, parsed and cross-checked against the API tests.
+**The UI was not driven in a browser at that time** (it is now: `test_browser.py`): only served, parsed and cross-checked against the API tests.
 Coverage 93% (bench.py included, 90% gate in `.coveragerc`). Fresh clone: 207 tests pass, service starts through
-`docker-entrypoint.sh`, sign-in and the page work. Docker image not built (daemon not running).
+`docker-entrypoint.sh`, sign-in and the page work. Docker image not built at that time (built and run since).
 
 ## Proof features, browser, Docker, CI (this round, all made-up data)
 
@@ -109,8 +131,8 @@ Coverage 93% (bench.py included, 90% gate in `.coveragerc`). Fresh clone: 207 te
   challenge, replay, radar, rollback impact, eight break-it attacks on a separate demo store. `test_proof.py` (15 tests).
 - `test_browser.py` drives every control in headless Chromium: it found two real bugs (a 500 when a demo reset raced
   running attacks; the guided demo failing for a user without the author role). Both fixed.
-- Docker: image built, container healthy, runs as a non-root user, certificate from inside it verifies. CI (`.github/workflows/ci.yml`) is
-  written but has **not run**.
+- Docker: image built, container healthy, runs as a non-root user, certificate from inside it verifies. CI (`.github/workflows/ci.yml`) was
+  written but had **not run** at that time (it runs on every push now).
 - Re-run: 223 tests pass; coverage 92% (verify.py runs in a subprocess so its lines are not counted); 1M lines worst 3.54 s;
   500 rules worst warm 3.54 s, cold 4.24 s; paced reload proof 20 reloads, 0 lost, longest pause 7.9 ms; full-speed proof 20 reloads
   in 3 passes, 0 lost, longest pause 8.4 ms.

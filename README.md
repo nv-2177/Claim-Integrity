@@ -68,7 +68,7 @@ docker run -p 8000:8000 -v precept:/data -e PRECEPT_API_KEY='a key of 16+ charac
 Claims (send lines, trace every edit, download a **decision certificate**) · Rule studio (plain-language draft,
 conflict check, generated tests, approval, shadow, activate, rollback) · Simulator · Releases (load, roll back and
 see **which results the bad release affected**) · Evidence (audit chain, replay) · Proof (**judge challenge**: both
-engines side by side; **replay** under any held release; **quarter change radar**; **break-it** on a separate demo store) ·
+engines side by side; **replay** under any held release; **replay claims under two releases** (an original and a replacement, listing every changed decision); **quarter change radar**; **break-it** on a separate demo store) ·
 Guided demo with reset.
 
 Check a certificate anywhere: `python verify.py certificate-1.json` (standard library only; one changed byte fails).

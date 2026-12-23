@@ -277,6 +277,59 @@ class Proof:
                    for s in sorted(seqs) if a[s]["disposition"] != b[s]["disposition"]]
         return {"lines_checked": len(seqs), "would_change": len(changed), "changed": changed[:100]}
 
+    @staticmethod
+    def _decision(result: dict) -> tuple:
+        """What was decided: outcome, reason and which rules fired. The table version is not part of it."""
+        return (result["disposition"], result["reason_code"], tuple(sorted({(e["kind"], e["rule_id"]) for e in result["edits"]})))
+
+    def release_replay(self, original: str, replacement: str, lines: list[dict] | None = None,
+                       recent: int | None = None, show: int = 200) -> dict:
+        """The same claim lines decided under an original and a replacement release, through both engines.
+        Lists every line whose decision changed. Nothing is stored or rewritten."""
+        for sid in (original, replacement):
+            self.snapshot(sid)                                   # unknown id: StoreError before any work
+        if lines is None:
+            seqs = [l["seq"] for l in self.ledger.recent(recent or 0)]
+            keys = {self.ledger.line(s)["gkey"] for s in seqs}
+            lines, source = self.ledger.lines_in_groups(keys), "stored lines"
+        else:
+            source = "supplied lines"
+        frame = frame_of(lines)
+        shown = {l["seq"]: l for l in lines}
+        runs = {}
+        for name, sid in (("original", original), ("replacement", replacement)):
+            _, fast = self.run_fast(sid, frame)
+            runs[name] = (fast, self.run_reference(sid, frame))
+
+        def agree(fast, ref):
+            return (fast["disposition"] == ref["disposition"] and fast["reason_code"] == ref["reason_code"]
+                    and self.signature(fast) == self.signature(ref))
+
+        changed, version_only, unchanged, disagreements = [], 0, 0, 0
+        for seq in sorted(shown):
+            (fo, ro), (fn, rn) = runs["original"], runs["replacement"]
+            agrees = agree(fo[seq], ro[seq]) and agree(fn[seq], rn[seq])
+            disagreements += not agrees
+            if self._decision(fo[seq]) != self._decision(fn[seq]) or self._decision(ro[seq]) != self._decision(rn[seq]):
+                changed.append({"seq": seq, "line": {c: shown[seq].get(c, "") for c in COLUMNS}, "engines_agree": agrees,
+                                "before": {k: fo[seq][k] for k in ("disposition", "reason_code", "edits")},
+                                "after": {k: fn[seq][k] for k in ("disposition", "reason_code", "edits")}})
+            elif self.signature(fo[seq]) != self.signature(fn[seq]):
+                version_only += 1
+            else:
+                unchanged += 1
+        a, b = self.snapshot(original), self.snapshot(replacement)
+        tables = [{"quarter": q, "table": t, "kind": k, "original_release": a.tables[q, t, k]["release"] if (q, t, k) in a.tables else None,
+                   "replacement_release": b.tables[q, t, k]["release"] if (q, t, k) in b.tables else None}
+                  for (q, t, k) in sorted(set(a.tables) | set(b.tables))
+                  if (q, t, k) not in a.tables or (q, t, k) not in b.tables or a.tables[q, t, k]["hash"] != b.tables[q, t, k]["hash"]]
+        return {"original": original, "replacement": replacement, "source": source, "lines": len(shown),
+                "changed_decisions": len(changed), "same_decision_new_version": version_only, "unchanged": unchanged,
+                "engine_disagreements": disagreements, "tables": tables, "changed": changed[:show],
+                "truncated": len(changed) > show,
+                "note": "Nothing was stored or rewritten. A line is listed when its outcome, reason or the rules that fired differ; "
+                        "a line that is decided the same way but now cites a newer table release is only counted."}
+
     def rollback_impact(self, bad: str, restored: str, limit: int = 5000) -> dict:
         """Results decided under a release that has just been rolled back, and what they would be now."""
         seqs = self.ledger.affected_by(bad, limit)

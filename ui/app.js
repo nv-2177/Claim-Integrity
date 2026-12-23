@@ -323,10 +323,10 @@ if (token) act(enter).then((r) => { if (!r) signOut(); });
 async function loadSnaps() {
   const r = await act(() => call("GET", "/snapshots"));
   if (!r) return;
-  for (const id of ["rpSnap", "rdOld", "rdNew"]) {
+  for (const id of ["rpSnap", "rdOld", "rdNew", "rrOld", "rrNew"]) {
     const sel = clear($(id));
     for (const s of r.snapshots) sel.append(el("option", { value: s.snapshot_id }, s.snapshot_id + (s.snapshot_id === r.active ? " (active)" : "") + "  " + s.created_at));
-    sel.value = id === "rdOld" && r.snapshots.length > 1 ? r.snapshots[r.snapshots.length - 2].snapshot_id : r.active;
+    sel.value = (id === "rdOld" || id === "rrOld") && r.snapshots.length > 1 ? r.snapshots[r.snapshots.length - 2].snapshot_id : r.active;
   }
 }
 const side = (d) => el("div", {}, outcome(d.disposition), d.reason_code ? " " + d.reason_code : "",
@@ -366,6 +366,22 @@ $("rdRun").addEventListener("click", async () => {
   }
   if (r.impact_on_recent_lines) out.append(kv({ lines_checked: r.impact_on_recent_lines.lines_checked, would_change: r.impact_on_recent_lines.would_change }),
     el("pre", {}, pretty(r.impact_on_recent_lines.changed)));
+});
+$("rrRun").addEventListener("click", async () => {
+  const body = { original: $("rrOld").value, replacement: $("rrNew").value };
+  if ($("rrStored").checked) body.recent = 200; else body.lines = parseLines($("rrText").value);
+  const r = await act(() => call("POST", "/replay/releases", body));
+  if (!r) return;
+  const out = clear($("rrOut"));
+  out.append(el("p", {}, el("b", { class: r.engine_disagreements ? "bad" : "ok" },
+    r.engine_disagreements ? `${r.engine_disagreements} line(s) where the two engines disagree` : "Both engines agree on every line"),
+    ` · ${r.lines} lines (${r.source}): ${r.changed_decisions} decided differently, ${r.same_decision_new_version} decided the same but citing the new release, ${r.unchanged} unchanged.`));
+  for (const t of r.tables) out.append(el("div", { class: "note" }, `${t.quarter} ${t.table} ${t.kind}: release ${t.original_release ?? "none"} to ${t.replacement_release ?? "none"}`));
+  if (!r.tables.length) out.append(el("div", { class: "note" }, "The two snapshots hold the same table releases."));
+  for (const c of r.changed) out.append(el("div", { class: "card" }, el("b", {}, `line ${c.seq}: ${c.line.code} units ${c.line.units} ${c.line.modifiers}`.trim() + "  "),
+    outcome(c.before.disposition), " to ", outcome(c.after.disposition), c.engines_agree ? "" : el("b", { class: "bad" }, "  ENGINES DISAGREE"),
+    ...c.after.edits.map((e) => el("div", { class: "note" }, `${e.kind} ${e.rule_id} ${e.quarter}.r${e.release}`))));
+  if (r.truncated) out.append(el("p", { class: "note" }, "Only the first 200 changed lines are shown."));
 });
 async function attack(id) {
   const r = await act(() => call("POST", "/demo/attacks/" + id));

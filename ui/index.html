@@ -165,6 +165,19 @@ c1,5,b3,p,2027-02-01,practitioner,Z1004,59,1</textarea>
     <div id="rpOut"></div>
   </section>
   <section>
+    <h2>Replay claims under two releases</h2>
+    <p class="note">The same lines are decided under an original and a replacement release, by both engines. Lines whose decision changes are listed. Nothing is stored or rewritten.</p>
+    <label>Original <select id="rrOld"></select></label>
+    <label>Replacement <select id="rrNew"></select></label>
+    <label><input id="rrStored" type="checkbox"> use the 200 most recent stored lines instead of the text</label>
+    <textarea id="rrText" rows="4" spellcheck="false">c1,1,b1,p,2027-02-01,practitioner,Z4001,,3
+c1,2,b2,p,2027-02-01,practitioner,Z1003,,1
+c1,3,b2,p,2027-02-01,practitioner,Z1004,59,1
+c1,4,b3,p,2027-02-01,practitioner,Z1001,,1</textarea>
+    <button id="rrRun">Replay</button>
+    <div id="rrOut"></div>
+  </section>
+  <section>
     <h2>Quarter change radar</h2>
     <label>Old snapshot <select id="rdOld"></select></label>
     <label>New snapshot <select id="rdNew"></select></label>

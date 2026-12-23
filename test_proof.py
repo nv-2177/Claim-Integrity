@@ -168,6 +168,74 @@ def test_replay_decides_a_stored_line_under_another_release(api, store):
     assert first in ids and second in ids
 
 
+# 3b. replay claims under an original and a replacement (R1) release --------------------------------------
+def replacement_release(store):
+    """Release 2 of two 2027Q1 practitioner tables: every MUE limit one higher, every PTP indicator 1 set to 0."""
+    first = store.active()
+    loaded = store.load(first)
+    mue = dict(loaded.tables["2027Q1", "PRA", "mue"]["columns"])
+    mue["value"] = mue["value"] + 1
+    ptp = dict(loaded.tables["2027Q1", "PRA", "ptp"]["columns"])
+    ptp["indicator"] = np.where(ptp["indicator"] == 1, 0, ptp["indicator"]).astype(ptp["indicator"].dtype)
+    store.register(ingest.Parsed("2027Q1", "mue", "PRA", mue, MADE_UP_FILE), "test")
+    store.register(ingest.Parsed("2027Q1", "ptp", "PRA", ptp, MADE_UP_FILE), "test")
+    return first, store.create_snapshot("test")
+
+
+REPLAY_LINES = [row("Z4001", "3", ben="m", line_id="1"),                                   # limit 2 -> 3: DENY becomes PAY
+                row("Z1003", "1", ben="y", line_id="1"), row("Z1004", "1", ben="y", line_id="2", mods="59"),  # bypass -> DENY
+                row("Z1001", "1", ben="p", line_id="1"), row("Z1002", "1", ben="p", line_id="2"),  # indicator 0: DENY both times
+                row("Z4001", "1", ben="ok", line_id="1")]                                  # PAY both times
+
+
+def test_release_replay_lists_every_changed_decision_and_both_engines_agree(api, store):
+    first, second = replacement_release(store)
+    out = api.post("/replay/releases", json={"original": first, "replacement": second,
+                                              "lines": REPLAY_LINES}).json()
+    assert out["lines"] == 6 and out["changed_decisions"] == 2 and out["engine_disagreements"] == 0
+    got = {c["seq"]: (c["before"]["disposition"], c["after"]["disposition"]) for c in out["changed"]}
+    assert got == {1: ("DENY", "PAY"), 3: ("PAY", "DENY")}
+    assert all(c["engines_agree"] for c in out["changed"]) and out["changed"][0]["line"]["code"] == "Z4001"
+    assert out["same_decision_new_version"] == 1          # the indicator-0 pair is still denied, now citing release 2
+    assert out["unchanged"] == 3                          # the three lines with no edit either time
+    tables = {(t["quarter"], t["table"], t["kind"]): (t["original_release"], t["replacement_release"]) for t in out["tables"]}
+    assert tables == {("2027Q1", "PRA", "mue"): (1, 2), ("2027Q1", "PRA", "ptp"): (1, 2)}
+
+
+def test_release_replay_of_a_release_with_itself_changes_nothing(api, store):
+    first, _ = replacement_release(store)
+    out = api.post("/replay/releases", json={"original": first, "replacement": first, "lines": REPLAY_LINES}).json()
+    assert out["changed_decisions"] == 0 and out["same_decision_new_version"] == 0 and out["tables"] == []
+
+
+def test_release_replay_can_use_the_stored_lines(api, store):
+    send(api, *REPLAY_LINES)
+    first, second = replacement_release(store)
+    out = api.post("/replay/releases", json={"original": first, "replacement": second, "recent": 100}).json()
+    assert out["changed_decisions"] == 2 and out["source"] == "stored lines"
+    assert api.post("/replay/releases", json={"original": first, "replacement": second}).status_code == 422
+
+
+def test_release_replay_refuses_unknown_releases_and_too_many_lines(api, store):
+    first, second = replacement_release(store)
+    assert api.post("/replay/releases", json={"original": first, "replacement": "S-nope", "lines": REPLAY_LINES}).status_code == 409
+    assert api.post("/replay/releases", json={"original": first, "replacement": second, "lines": REPLAY_LINES * 300}).status_code == 422
+
+
+def test_release_replay_shows_it_when_the_two_engines_disagree(api, store, monkeypatch):
+    first, second = replacement_release(store)
+    real = proof.Proof.run_reference
+
+    def wrong(self, sid, frame):
+        out = real(self, sid, frame)
+        out[1] = {**out[1], "disposition": "PAY" if out[1]["disposition"] == "DENY" else "DENY"}
+        return out
+    monkeypatch.setattr(proof.Proof, "run_reference", wrong)
+    out = api.post("/replay/releases", json={"original": first, "replacement": second, "lines": REPLAY_LINES}).json()
+    assert out["engine_disagreements"] >= 1
+    assert [c["engines_agree"] for c in out["changed"] if c["seq"] == 1] == [False]
+
+
 # 4. quarter change radar ---------------------------------------------------------------------
 def test_radar_counts_what_changed_between_releases(api, store):
     first = store.active()

@@ -8,4 +8,4 @@ test cases individually.
 | Dharani R V | 37 | 74 | `review_Dharani_R_V.csv` |
 | Neveda V | 50 | 103 | `review_Neveda_V.csv` |
 
-Their answers are recorded as given based on `gold_cases.csv`. This is a sample review, not a sign-off of all 379 cases.
+Their answers are recorded as given. This is a sample review, not a sign-off of all 379 cases.

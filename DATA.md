@@ -12,8 +12,9 @@
 `CMS-DOCUMENTED` means a Medicare source says it. `OUR-ASSUMPTION` covers our choices,
 including anything borrowed from the **Medicaid** guidance [MTG] because we found no
 Medicare text for it. Status: D-03, D-13, D-16, D-18 and D-28 were decided by the team on 2026-12-22. The
-other rows are proposed. **The test cases are not approved**: a teammate reviews them
-before the Phase 3 gate.
+D-16, D-27 and D-29 additions and D-52 were decided on 2026-12-23. The other rows are proposed.
+**The test cases are only partly reviewed**: two teammates reviewed a sample (`human review/`), 55 cases are signed,
+27 are disputed and the rest have no reviewer.
 
 ## Decisions
 
@@ -93,6 +94,7 @@ before the Phase 3 gate.
 | D-50 | A decision certificate holds the line, its same-day group, the outcome, every edit with the table row that justified it, the snapshot text and the bound rule bodies, and is identified by the SHA-256 of that content (HMAC-signed when PRECEPT_AUDIT_KEY is set). It is made by re-deciding the line under the snapshot recorded with its result. `verify.py` checks it with no project code. It proves the record is unchanged and self-consistent, not that the table rows are the CMS's. | OUR-ASSUMPTION | |
 | D-51 | Rolling back a release lists the results whose current decision was made under it, and which of them would be decided differently under the restored release. It does not rewrite them. Replay and the radar read any held snapshot and never change a decision. The break-it demo runs on a separate store and a throw-away copy of it. | OUR-ASSUMPTION | |
 | D-52 | **Distinct-procedure modifiers ignored on E/M-type codes.** From date of service 2024-06-04, modifiers 59, XE, XP, XS and XU on a line whose code is 77427, 92012-92014 or 99201-99499 are ignored: the contractor processes the line as if they were not there, so they cannot bypass a PTP edit. The Claims Processing Manual ch. 23 s.20.9.1.1 says they "shall not be used with" 77427 and E&M services; Transmittal 12601 (CR 13599, 2 May 2024, implemented 4 June 2024), requirement 13599.2, names these codes. The list is its own: D-12's E/M range (99202-99499, 92002-92014) is not changed, and the other D-12 modifiers (24, 25, 27, 57) are not touched. **CMS-DOCUMENTED, primary PDF not yet checked by the team** (the text was taken from a web-search extract; the PDF returned an access error when we tried it). **OUR-ASSUMPTION:** only the line that carries the modifier is affected, so 59 on the other line of the pair still bypasses (reading of "with", not stated by CMS), and in made-up sample data any Y code counts as one of these codes (as in D-12). Dates before 2024-06-04 are unchanged. A modifier ignored here is still on the line as billed for custom rules (D-40). | CMS-DOCUMENTED (primary PDF not yet checked by the team); line-only reading and Y codes OUR-ASSUMPTION | CMS Transmittal 12601 (r12601cp.pdf); Claims Processing Manual ch. 23 (clm104c23.pdf) s.20.9.1.1 |
+| D-53 | **Release replay.** The same claim lines are decided under an original and a replacement snapshot by both engines; a line is listed as changed when its outcome, reason or set of rules that fired differs. A line decided the same way but citing a newer table release is counted separately, not listed. Nothing is stored or rewritten. The lines are supplied (up to 500) or taken from the stored lines (up to 500 recent, with their whole same-day groups). Tables whose release or content differs are listed with both release numbers. | OUR-ASSUMPTION | Project brief (replay against a replacement table) |
 
 ## Data handling
 
@@ -178,7 +180,7 @@ All six reconcile. An independent line count of the data-like rows in the 2027Q1
 
 ### Validating the engine itself
 
-Two engines written separately from this file are compared on 120,000+ random lines and on every generated rule test. Expected-edit sets A (337 cases) and C (53) are written by the team's AI from these decisions and have **no human reviewer yet**; set B (real-row cases) has 16 PTP cases and 20 MUE cases built from the real 2027Q1 rows, none checked by hand. See LIMITATIONS.md.
+Two engines written separately from this file are compared on 120,000+ random lines and on every generated rule test. Expected-edit sets A (337 cases) and C (53) are written by the team's AI from these decisions; a sample was reviewed by two teammates (55 cases signed, 27 disputed, 947 of 1,057 lines with no reviewer); set B (real-row cases) has 16 PTP cases and 20 MUE cases built from the real 2027Q1 rows, none checked by hand. See LIMITATIONS.md.
 
 ## Code interfaces
 
