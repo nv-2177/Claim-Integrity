@@ -3,9 +3,10 @@
 A high-throughput claim rules engine for CMS NCCI PTP and MUE edits, with a rule studio, sign-in,
 a web UI, and proof tools: every decision can be replayed, explained, and checked by a separate verifier.
 
-**Status.** Everything works on **made-up data**. Real CMS PTP files for 2027Q1 and 2026Q4 practitioner
-load and reconcile, but MUE files and DE-SynPUF claims were not available, so nothing has run end to end
-on real data. Read [LIMITATIONS.md](LIMITATIONS.md) before trusting any number. Measured results:
+**Status.** Real CMS tables for 2027Q1 (PTP practitioner and outpatient, MUE practitioner, outpatient and DME) and
+PTP practitioner 2026Q4 load and reconcile, and the engines have run on 2027Q1 tables with DE-SynPUF carrier claims
+(measured in [DATA.md](DATA.md)). MUE for 2026Q4, OPH PTP 2026Q4 part f1 and the DE-SynPUF outpatient file were not
+available, and all other tests and demos use **made-up data**. Read [LIMITATIONS.md](LIMITATIONS.md) before trusting any number. Measured results:
 [PROGRESS.md](PROGRESS.md). Open items: [GAPS.md](GAPS.md). Five-minute walkthrough: [DEMO.md](DEMO.md).
 
 ## What already exists elsewhere
@@ -27,13 +28,16 @@ python -m coverage run -m pytest -q -p no:cacheprovider && python -m coverage re
 python check.py --draft     # precision/recall; without --draft it exits 1 until the cases are reviewed and set B has run
 ```
 
-## Benchmarks (made-up tables, a few minutes each)
+## Benchmarks (made-up tables unless marked, a few minutes each)
 
 ```
 python bench.py                          # 1,000,000 lines, 5 cold and 5 warm runs, must finish under 60 s
 python bench.py --rules 500              # same with 500 custom rules that went through the gates
 python bench.py --reload                 # hot-reload proof, paced, 20 reloads
 python bench.py --reload --full-speed    # no pacing, at least 20 reloads
+# real tables and DE-SynPUF carrier claims (paths outside the repository; results in DATA.md):
+python bench.py --work <dir> --out bench_real_results.json --real-carrier <carrier1.csv> --real-carrier <carrier2.csv>
+python bench.py --reload [--full-speed] --real-store <store> --real-claims <dir>/claims-1000000.parquet --out reload_real_results.json
 ```
 
 ## Run the service and the UI

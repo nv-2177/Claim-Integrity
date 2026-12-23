@@ -5,29 +5,29 @@ command that proves it. Status on 2026-12-23 comes from the builder's own summar
 Status: DONE, TODO, TEAM (needs a person or files).
 
 ## Edit accuracy (30%)
-- [ ] TEAM  Real CMS PTP (PRA, OPH) and MUE (PRA, OPH, DME) files load: PTP 2027Q1 PRA+OPH and 2026Q4 PRA load and reconcile; **MUE files for every quarter and 2026Q4 OPH part f1 are missing**
-- [ ] TEAM  40+ real-row cases, checked by hand (20 PTP cases built from real rows, 0 MUE cases; hand check not done)
+- [ ] TEAM  Real CMS files: loaded and reconciled with 0 refused rows: PTP 2027Q1 PRA and OPH, PTP 2026Q4 PRA, MUE 2027Q1 PRA, OPH and DME (DATA.md). **Missing: MUE for 2026Q4 and 2026Q4 OPH PTP part f1**, so 2026Q4 lines are NOT_EVALUABLE (NO_QUARTER)
+- [ ] TEAM  Set B built from real rows for 2027Q1: 36 cases (16 PTP, 20 MUE; 20 PTP wanted, the deletion-date pool was too small), 68 lines; both engines 0 missed lines (python check.py with NCCI_DATA_DIR). Built by script, **not hand checked**
 - [ ] TEAM  All cases reviewed by someone who did not write the engine
 - [ ] TEAM  Assumed rules confirmed by a coding expert or the organisers
 - [x] DONE  Precision and recall by set, edit type, modifier indicator and MUE indicator (python check.py; 1.0 on 55 made-up cases of set A, author-written and not yet reviewed; set B needs real files)
 - [x] DONE  PAY / DENY / NOT_EVALUABLE / QUARANTINED outcomes (D-38)
-- [ ] TODO  reference.py rewritten in a fresh session without seeing engine.py
+- [x] DONE  reference.py rewritten from DATA.md and schemas.py (test_engine.py differential: 100,000 random lines, 0 disagreements; three disputed points decided and written into D-16, D-27, D-29)
 
 ## Throughput (25%)
 - [x] DONE  1M lines under 60 s on made-up data (3.87 s worst, rerun 2026-12-23, bench_results.json)
 - [x] DONE  Same with 500 active custom rules on made-up data (warm 4.16 s, cold 4.29 s, rules_bench_results.json)
-- [ ] TEAM  Same on full real tables, 5 cold and 5 warm, laptop specs stated
-- [ ] TEAM  DE-SynPUF used as the claim stream; date mapping and synthetic fields documented
+- [x] DONE  Real 2027Q1 tables (PTP PRA 2,641,856 rows, PTP OPH 1,871,935, MUE 15,275 / 15,225 / 3,154) and 1,000,000 lines from DE-SynPUF carrier files: 5 cold worst 1.64 s, 5 warm worst 1.46 s, peak 3,014 MB, 10-core 16 GB arm64 laptop (bench_real_results.json). 5,584 lines checked against the reference, 0 disagreements
+- [ ] TEAM  DE-SynPUF carrier 1A and 1B are the claim stream (dates, modifiers and units synthetic, D-30, D-31). **The outpatient file is missing**, so the stream has no outpatient claims; DME lines are 2% copies (D-32)
 
 ## Hot reload and temporal correctness (20%)
 - [x] DONE  Quarter chosen by date of service; versions side by side
-- [x] DONE  Paced reload proof, restart and persistence fixes (20 reloads, 0 lost, longest pause 10.4 ms)
-- [x] DONE  Full-speed proof with at least 20 reloads (made-up data; 21 reloads, 0 lost, longest pause 9.0 ms)
+- [x] DONE  Paced reload proof, restart and persistence fixes (made-up data: 20 reloads, 0 lost, longest pause 10.4 ms; real 2027Q1 tables and carrier claims: 20 reloads, 0 lost, longest pause 6.2 ms)
+- [x] DONE  Full-speed proof with at least 20 reloads (made-up data: 21 reloads, 0 lost, longest pause 9.0 ms; real: 20 reloads in 7 passes, 0 lost, longest pause 6.2 ms)
 - [x] DONE  Rollback lists the results affected by the bad release
 - [ ] TEAM  Replay original against replacement (R1) table and list changed decisions
 
 ## Code quality and tests (15%)
-- [x] DONE  Judge failures 1-15 fixed; 287 tests pass
+- [x] DONE  Judge failures 1-15 fixed; 317 tests pass (2026-12-23)
 - [x] DONE  Coverage 92% overall, 90% gate in .coveragerc. CI green on the last three runs (gh run list). Mutation tests beyond the five planted bugs: mutate.py, test_mutation_gaps.py, test_mutate.py; seed 7: 123/123 killed after fixes, 5 justified equivalents listed; seed 99 before fixes: 88.8% (sampled, not exhaustive)
 - [x] DONE  Fresh clone passes (earlier round; not rerun after this round's changes). Docker image built and run with the API key; check.py exits 1 until cases are reviewed and set B runs
 - [x] DONE  Pushed to origin/main; .coverage no longer tracked (git ls-files .coverage is empty)
@@ -56,15 +56,15 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [x] DONE  Say what already exists elsewhere; never claim to be first
 - [ ] Optional  ML provider ranking, only if it beats a z-score baseline
 ## Open after this round
-- TEAM  MUE CSVs (PRA, OPH, DME) for 2026Q4 and 2027Q1; 2026Q4 OPH PTP part f1; DE-SynPUF carrier/outpatient files (the folder is empty)
-- TEAM  Real-data benchmark, both reload proofs and precision/recall (blocked by the MUE files)
+- TEAM  MUE CSVs (PRA, OPH, DME) for 2026Q4; 2026Q4 OPH PTP part f1; the DE-SynPUF outpatient file (carrier 1A and 1B are held)
+- DONE  Real-data benchmark and both reload proofs ran on 2027Q1 real tables and carrier claims (reload_real_results.json: 20 reloads, 0 lost, longest pause 6.2 ms; reload_real_full_speed_results.json: 20 reloads during 7 passes, 0 lost, longest pause 6.2 ms). Set B precision and recall are 1.0 on 31 expected edits
 - TEAM  Reviewer for gold_cases.csv (a teammate, later); push access
 - DONE  UI driven in headless Chromium (test_browser.py); Docker image built and run. TODO  other browsers (Chromium only); no TLS/MFA in the service
 
 ## Added this round
 - [x] DONE  Decision certificate + verify.py; judge challenge; replay under any held release; quarter radar; rollback lists affected results; break-it panel (separate demo store); guided demo with reset; DEMO.md; LIMITATIONS.md
 - [x] DONE  Docker image built and run; CI workflow passes on GitHub; claim feed needs PRECEPT_API_KEY (test_auth.py test_claim_feed_*)
-- [ ] TEAM  Real data stays TEAM as instructed (MUE files, 2026Q4 OPH f1, DE-SynPUF); every result is on made-up data
+- [ ] TEAM  Real data covers 2027Q1 only; 2026Q4 is missing MUE and OPH, and there is no outpatient claim file
 
 ## PS3.txt check (2026-12-23)
 Each PS3 sentence has a test in test_ps3.py (modifiers 59/XE/XS/XP/XU/25, rule ID and table version, date-of-service quarter, MUE indicators, data-fit documentation, AI disclosure, public/synthetic data, anonymity, leads not accusations). Still not met: DE-SynPUF as the real claim stream, real MUE tables, 40+ real-row cases (TEAM).

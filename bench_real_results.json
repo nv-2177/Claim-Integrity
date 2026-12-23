@@ -1,0 +1,73 @@
+{
+ "lines": 1000000,
+ "dataset_sha256": "4d460f82d4c4fcc2d195da65c3566091380664b65a860108d639264e98c43a79",
+ "batches": 10,
+ "snapshots_loaded": [
+  "S-69e066e4f594",
+  "S-cf2854b63616"
+ ],
+ "tables": {
+  "2027Q1 DME mue": 3154,
+  "2027Q1 OPH mue": 15225,
+  "2027Q1 OPH ptp": 1871935,
+  "2027Q1 PRA mue": 15275,
+  "2027Q1 PRA ptp": 2641856
+ },
+ "machine": {
+  "platform": "macOS-26.2-arm64-arm-64bit-Mach-O",
+  "processor": "arm",
+  "physical_cores": 10,
+  "logical_cores": 10,
+  "ram_gb": 16.0,
+  "python": "3.14.7",
+  "polars": "2.2.0",
+  "numpy": "2.4.6"
+ },
+ "cold": {
+  "load_s": {
+   "median": 0.146,
+   "worst": 0.168
+  },
+  "matching_s": {
+   "median": 1.213,
+   "worst": 1.227
+  },
+  "end_to_end_s": {
+   "median": 1.61,
+   "worst": 1.636
+  }
+ },
+ "warm": {
+  "matching_s": {
+   "median": 1.177,
+   "worst": 1.219
+  },
+  "end_to_end_s": {
+   "median": 1.413,
+   "worst": 1.455
+  }
+ },
+ "peak_memory_mb": 3014,
+ "edit_rates": {
+  "injected_mue": {
+   "lines": 8444,
+   "denied": 8260,
+   "denial_rate": 0.9782
+  },
+  "injected_ptp": {
+   "lines": 4361,
+   "denied": 1657,
+   "denial_rate": 0.38
+  },
+  "natural": {
+   "lines": 987195,
+   "denied": 186774,
+   "denial_rate": 0.1892
+  }
+ },
+ "accuracy_on_benchmarked_path": {
+  "lines_checked": 5584,
+  "disagreements": 0
+ },
+ "custom_rules": "see bench.py --rules 500 (rules_bench_results.json)"
+}

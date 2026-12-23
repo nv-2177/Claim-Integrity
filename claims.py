@@ -84,6 +84,56 @@ def add_dme(frame: pl.DataFrame, share: float = 0.02, seed: int = SEED) -> pl.Da
     return pl.concat([frame, copies])
 
 
+def sample_beneficiaries(frame: pl.DataFrame, lines: int, seed: int = SEED) -> pl.DataFrame:
+    """About `lines` lines made of whole beneficiaries (so same-day groups stay intact), picked
+    in a seeded random order; only the last one picked is cut to reach exactly `lines`."""
+    if frame.height <= lines:
+        return frame
+    size = frame.group_by("beneficiary", maintain_order=True).len()
+    order = size.sample(fraction=1.0, shuffle=True, seed=seed).with_columns(taken=pl.col("len").cum_sum())
+    keep = order.filter(pl.col("taken") - pl.col("len") < lines)["beneficiary"]
+    picked = frame.filter(pl.col("beneficiary").is_in(keep.implode()))
+    return picked.head(lines) if picked.height > lines else picked
+
+
+def inject_scenarios(frame: pl.DataFrame, pairs: list[tuple[str, str]], limits: list[tuple[str, int]],
+                     share: float = 0.02, seed: int = SEED) -> pl.DataFrame:
+    """D-33 for a real-claim stream: `share` of same-day groups get a labelled scenario built
+    from table rows (two lines of a PTP pair, or one line one unit over an MUE). Everything else
+    is untouched and stays `natural`; changed fields are added to `synthetic_fields`."""
+    group = ["source", "beneficiary", "provider", "dos"]
+    numbered = frame.with_columns(_g=pl.struct(group).rank("dense"), _n=pl.int_range(pl.len()).over(group),
+                                  _size=pl.len().over(group))
+    rng = np.random.default_rng(seed)
+    groups = numbered.select("_g", "_size").unique("_g").sort("_g")
+    chosen = rng.choice(groups.height, int(groups.height * share), replace=False)
+    picked = groups[chosen.tolist()] if len(chosen) else groups.head(0)
+    plan = {}
+    for g, size in picked.iter_rows():
+        if size >= 2 and g % 2 and pairs:
+            plan[g] = ("injected_ptp", pairs[int(rng.integers(len(pairs)))])
+        elif limits:
+            plan[g] = ("injected_mue", limits[int(rng.integers(len(limits)))])
+    kind = {g: p[0] for g, p in plan.items()}
+    rows = numbered.with_columns(_kind=pl.col("_g").replace_strict(kind, default=None, return_dtype=pl.String))
+    is_ptp = (pl.col("_kind") == "injected_ptp") & (pl.col("_n") < 2)
+    is_mue = (pl.col("_kind") == "injected_mue") & (pl.col("_n") == 0)
+    ptp_codes = {g: p[1] for g, p in plan.items() if p[0] == "injected_ptp"}
+    mue_codes = {g: p[1] for g, p in plan.items() if p[0] == "injected_mue"}
+    pick = lambda table, i: pl.col("_g").replace_strict({g: v[i] for g, v in table.items()}, default=None, return_dtype=pl.String)
+    new_code = (pl.when(is_ptp).then(pl.when(pl.col("_n") == 0).then(pick(ptp_codes, 0)).otherwise(pick(ptp_codes, 1)))
+                .when(is_mue).then(pick(mue_codes, 0)).otherwise(pl.col("code")))
+    limit = pl.col("_g").replace_strict({g: v[1] for g, v in mue_codes.items()}, default=None, return_dtype=pl.Int64)
+    out = rows.with_columns(
+        code=new_code,
+        units=pl.when(is_ptp).then(pl.lit("1")).when(is_mue).then((limit + 1).cast(pl.String)).otherwise(pl.col("units")),
+        modifiers=pl.when(is_ptp).then(pl.lit("")).otherwise(pl.col("modifiers")),
+        scenario=pl.when(is_ptp | is_mue).then(pl.col("_kind")).otherwise(pl.col("scenario")),
+        synthetic_fields=pl.when(is_ptp | is_mue).then(pl.col("synthetic_fields") + pl.lit(",code,units"))
+        .otherwise(pl.col("synthetic_fields")))
+    return out.drop("_g", "_n", "_size", "_kind")
+
+
 def synthetic_stream(n: int, quarters: list[str], codes: list[str], pairs: list[tuple[str, str]],
                      limits: list[tuple[str, int]], seed: int = SEED,
                      injected: float = 0.02) -> pl.DataFrame:

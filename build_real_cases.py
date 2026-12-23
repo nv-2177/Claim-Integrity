@@ -44,6 +44,11 @@ def quarter_start(quarter: str) -> date:
     return date(int(quarter[:4]), 3 * int(quarter[5]) - 2, 1)
 
 
+def quarter_end(quarter: str) -> date:
+    start = quarter_start(quarter)
+    return date(start.year + (start.month == 10), start.month % 12 + 3 if start.month < 10 else 1, 1) - timedelta(1)
+
+
 def sample(rng: random.Random, items: list, n: int) -> list:
     return rng.sample(items, min(n, len(items)))
 
@@ -56,14 +61,23 @@ def build(root: Path) -> list[dict]:
     zero_limit: set[tuple[str, str, str]] = set()
     mue_pool: dict[int, list] = {1: [], 2: [], 3: []}
     ptp_pool: dict[str, list] = {"ind0": [], "ind1": [], "ind9": [], "deleted": []}
+    def held(q: str, table: str) -> bool:
+        """The tables a source needs for this quarter are all there (D-20): PTP and MUE, or MUE only for DME."""
+        has = lambda kind: any((root / q / f"{kind}_{table.lower()}").glob("*.csv" if kind == "mue" else "*.txt"))
+        return has("mue") and (table == "DME" or has("ptp"))
+
     for q in quarters:
         for table in SOURCES:
+            if not held(q, table):
+                continue
             for path in sorted((root / q / f"mue_{table.lower()}").glob("*.csv")):
                 for number, code, value, mai in read_mue_file(path)[0]:
                     if value == 0:
                         zero_limit.add((q, table, code))
                     mue_pool[mai].append((q, table, path, number, code, value, mai))
         for table in ("PRA", "OPH"):
+            if not held(q, table):
+                continue
             for path in sorted((root / q / f"ptp_{table.lower()}").glob("*.txt")):
                 picks: dict[str, list] = {k: [] for k in ptp_pool}
                 seen: dict[str, int] = {k: 0 for k in ptp_pool}
@@ -71,7 +85,8 @@ def build(root: Path) -> list[dict]:
                     if ind == 9:
                         kind = "ind9"
                     elif dele is not None:
-                        if dele + timedelta(1) < quarter_start(q) or dele <= eff:
+                        # the date must stay in this table's own quarter: a case is judged by one row
+                        if not quarter_start(q) <= dele <= quarter_end(q) or dele <= eff:
                             continue
                         kind = "deleted"
                     elif eff <= quarter_start(q):
@@ -119,7 +134,7 @@ def build(root: Path) -> list[dict]:
                 dos, title = dele, "on deletion date"
                 if i % 2:
                     dos, title, result, edits = dele + timedelta(1), "day after deletion", "PAY", ""
-                    if f"{dos.year}Q{(dos.month - 1) // 3 + 1}" not in quarters:
+                    if dos > quarter_end(q):  # the next quarter's table would decide it
                         dos, title, result, edits = dele, "on deletion date", "DENY", f"PTP:{rule}"
             elif kind == "ind9":
                 title, result, edits = "indicator 9", "PAY", ""

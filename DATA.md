@@ -71,7 +71,7 @@ before the Phase 3 gate.
 | ID | Decision |
 |----|----------|
 | D-30 | DE-SynPUF dates: the quarter rotates through the loaded quarters (by quarters since 2008 Q1); the day within the quarter is kept, capped at its end. |
-| D-31 | DE-SynPUF modifiers and units are generated with seed 20261222 and listed in `synthetic_fields` with the date. Provider is `PRF_PHYSN_NPI_n` (carrier, per line) or `PRVDR_NUM` (outpatient). **Column names follow the codebook and are unverified against real files.** |
+| D-31 | DE-SynPUF modifiers and units are generated with seed 20261222 and listed in `synthetic_fields` with the date. Provider is `PRF_PHYSN_NPI_n` (carrier, per line) or `PRVDR_NUM` (outpatient). **Column names follow the codebook; the header row of carrier sample 1A was read on 2026-12-23 and has `DESYNPUF_ID`, `CLM_ID`, `CLM_FROM_DT`, `PRF_PHYSN_NPI_1` to `13` and `HCPCS_CD_1` to `13`. The outpatient columns (`PRVDR_NUM`) are still unverified.** |
 | D-32 | 2% of DE-SynPUF lines are copied as synthetic DME lines. |
 | D-33 | The benchmark stream is entirely made up. 2% of same-day groups get a labelled injected PTP or MUE scenario taken from the 2027 Q1 practitioner tables; not all fire, because the group may be another quarter or source. Natural and injected rates are reported separately. |
 | D-34 | A late line makes its whole same-day group be decided again with the snapshot then in service. Lines whose outcome changes get a new version superseding the old. |
@@ -103,9 +103,30 @@ before the Phase 3 gate.
 ## Not yet verified
 
 - PS3.txt is in the repository and was read on 2026-12-23. `test_ps3.py` tests its sentences; the decisions above have not been reviewed against it line by line by a person.
-- Real CMS file layouts: `build_real_cases.py` follows the column order in TOOLS and MUE
-  header names, and has only been run on made-up files.
-- DE-SynPUF loading has only run on made-up files; no edit scenarios are injected into it yet.
+- Real CMS file layouts: the three real MUE files and the PTP files loaded with no refused row (2026-12-23). Outpatient DE-SynPUF columns are unverified: no outpatient file was provided.
+- 2026Q4 has no MUE and no OPH PTP, so no claim dated in 2026Q4 can be decided; the real benchmark maps claim dates onto 2027Q1 alone.
+
+## Real-data run, 2026-12-23 (measured; the data stays outside the repository)
+
+Tables: 2027Q1 PTP PRA, PTP OPH, MUE PRA, OPH, DME (the counts above). Stream: DE-SynPUF carrier samples 1A and 1B reshaped by `claims.py`, then 1,000,000 lines taken by whole beneficiary (seeded) so same-day groups stay intact, plus 2% copied DME lines (D-32) and 2% of same-day groups with a labelled injected scenario built from 2027Q1 practitioner rows (D-33). Dates are mapped onto 2027Q1 only, because no other quarter is complete. Modifiers and units are synthetic (D-31). Stream: 980,393 practitioner and 19,607 DME lines; 2,260 lines have no provider and are quarantined as MISSING_FIELD; 3 have a code that fails the shape check.
+
+| Measure | Result |
+|---|---|
+| Throughput, 1,000,000 lines, 5 cold | median 1.61 s, worst 1.64 s end to end (load 0.15 s) |
+| Throughput, 5 warm | median 1.41 s, worst 1.46 s |
+| Peak memory | 3,014 MB |
+| Machine | arm64, 10 cores, 16 GB RAM |
+| Reference engine on 5,584 lines of 3,000 sampled groups | 0 disagreements |
+| Edit rates, apart: natural lines | 186,774 of 987,195 denied (18.92%) |
+| injected PTP scenarios | 1,657 of 4,361 lines denied (38.00%) |
+| injected MUE scenarios | 8,260 of 8,444 lines denied (97.82%) |
+| Paced reload proof, 1,000,000 lines | 20 reloads, 0 lost, 0 duplicated, 0 mixed batches, 0 edits from a wrong quarter, longest pause 6.2 ms, longest stall 15.0 ms, corrupt file refused, 3 lines NOT_EVALUABLE (EDIT_LOOP) |
+| Full-speed reload proof | 20 reloads in 7 passes (6,984,173 lines), 0 lost, 0 duplicated, longest pause 6.2 ms |
+| Kill and restart, 200,000 lines | 0 lost, 0 duplicated |
+
+The natural rate is high because the units and modifiers are synthetic and 2008 to 2010 codes meet 2027 tables; it says nothing about real billing. An injected PTP scenario only fires when its pair is active, not deleted and not indicator 9 for that date, so 38% is not an error. Set B (`build_real_cases.py`, 36 cases, 68 lines: 16 PTP and 20 MUE, built from single source rows, **not hand checked**): both engines have 0 missed lines and precision and recall 1.0 on 31 expected edits.
+
+What real data broke, each fixed with a test first: `bench.py` swapped indicators with `1 - indicator`, which turned a real indicator 9 into -8 and made the reload file refuse; `check.py` never scored set B even when it existed; `build_real_cases.py` built cases for quarters with no MUE or no OPH table and dated "deletion date" cases in another quarter than the row's own.
 
 ## Table and case formats
 
@@ -122,9 +143,9 @@ PS3 asks that sourcing, cleaning and validation be documented. This is what was 
 
 | Data | Where it came from | Status |
 |---|---|---|
-| NCCI PTP, practitioner and hospital outpatient, quarterly | Public CMS NCCI files, downloaded by the team into a folder outside the repository (`~/precept-data/ncci/<quarter>/`). Each table arrives as four parts (`f1` to `f4`) in both `.txt` and `.xlsx` | Loaded for 2027Q1 PRA and OPH and 2026Q4 PRA. **2026Q4 OPH part f1 was not provided**, so that table was not loaded |
-| NCCI MUE, practitioner, outpatient and DME | Public CMS MUE files | **Not provided for any quarter.** Real MUE has never been loaded |
-| DE-SynPUF claims | CMS public synthetic Medicare claims | **Not provided** (the folder is empty). The reader exists and is tested on made-up rows only (D-30 to D-32) |
+| NCCI PTP, practitioner and hospital outpatient, quarterly | Public CMS NCCI files, downloaded by the team into a folder outside the repository (`~/precept-data/ncci/<quarter>/`). Each table arrives as four parts (`f1` to `f4`) in both `.txt` and `.xlsx` | Loaded for 2027Q1 PRA and OPH and 2026Q4 PRA. **2026Q4 OPH part f1 was not provided** (parts f2 to f4 were, and were left out), so that table was not loaded |
+| NCCI MUE, practitioner, outpatient and DME | Public CMS MUE files | Provided and loaded for **2027Q1 only** (PRA, OPH, DME, one CSV each, effective 01-01-2027). **Not provided for 2026Q4** |
+| DE-SynPUF claims | CMS public synthetic Medicare claims | Carrier claims samples 1A and 1B provided and used (D-30 to D-32). **The outpatient file was not provided.** The folder also held the prescription drug events file and an OMOP version of the data, which this project does not read |
 | Sample tables, benchmark tables and claim stream, test cases | Made up by `ingest.py --sample`, `bench.py`, `make_cases.py`. All codes are in the made-up ranges `Z0000-Z9999` and `Y0000-Y1999` | Everything measured in this repository uses these |
 
 Rules and interpretations come from the sources listed at the top of this file. Where a Medicare source was silent the decision is labelled OUR-ASSUMPTION.
@@ -148,12 +169,15 @@ One bad row refuses the whole release, and a refused folder registers nothing (D
 | 2027Q1 PTP PRA | 4 | 2,641,880 | 24 | 2,641,856 | 0 | 7,540 |
 | 2027Q1 PTP OPH | 4 | 1,871,959 | 24 | 1,871,935 | 0 | 7,066 |
 | 2026Q4 PTP PRA | 4 | 2,637,669 | 24 | 2,637,645 | 0 | 7,534 |
+| 2027Q1 MUE PRA | 1 | 15,277 | 2 | 15,275 | 0 | n/a |
+| 2027Q1 MUE OPH | 1 | 15,227 | 2 | 15,225 | 0 | n/a |
+| 2027Q1 MUE DME | 1 | 3,156 | 2 | 3,154 | 0 | n/a |
 
-All three reconcile. An independent line count of the data-like rows in the 2027Q1 PRA parts also gave 2,641,856. These show the loader handles the real format; they say nothing about whether the edits are decided correctly, because no real MUE table or real claim has been run.
+All six reconcile. An independent line count of the data-like rows in the 2027Q1 PRA parts gave 2,641,856, and an independent CSV count of the three MUE files gave 15,275, 15,225 and 3,154 distinct codes, each with 4 columns and an MAI starting 1, 2 or 3. The real MUE files start with a copyright text in one quoted cell that runs over several physical lines and ends in the column title; the loader counts it as 2 preamble records.
 
 ### Validating the engine itself
 
-Two engines written separately from this file are compared on 120,000+ random lines and on every generated rule test. Expected-edit sets A (326 cases) and C (53) are written by the team's AI from these decisions and have **no human reviewer yet**; set B (real-row cases) has 20 PTP cases built from the real rows and 0 MUE cases, none checked by hand. See LIMITATIONS.md.
+Two engines written separately from this file are compared on 120,000+ random lines and on every generated rule test. Expected-edit sets A (326 cases) and C (53) are written by the team's AI from these decisions and have **no human reviewer yet**; set B (real-row cases) has 16 PTP cases and 20 MUE cases built from the real 2027Q1 rows, none checked by hand. See LIMITATIONS.md.
 
 ## Code interfaces
 

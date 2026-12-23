@@ -102,6 +102,39 @@ def prepare(work: Path, lines: int) -> dict:
     return meta
 
 
+def prepare_real(work: Path, store: Store, carriers: list[Path], lines: int, quarters: list[str]) -> dict:
+    """Real tables (the store's active snapshot) and a stream of DE-SynPUF carrier lines
+    (D-30, D-31), plus 2% copied DME lines (D-32) and labelled injected scenarios (D-33).
+    A second snapshot (MUE practitioner values + 1) gives the cold runs something to load,
+    as in the made-up benchmark. Nothing here is written inside the repository."""
+    work.mkdir(parents=True, exist_ok=True)
+    first = store.active()
+    held = store.load(first)
+    base = lines * 100 // 102
+    while base + int(base * 0.02) < lines:
+        base += 1
+    while base + int(base * 0.02) > lines:
+        base -= 1
+    real = pl.concat([claims.load_synpuf(path, "practitioner", quarters) for path in carriers])
+    real = claims.sample_beneficiaries(real, base)
+    key = held.tables[quarters[-1], "PRA", "ptp"]["columns"]["key"]
+    mue = held.tables[quarters[-1], "PRA", "mue"]["columns"]
+    picks = np.random.default_rng(SEED).choice(len(key), min(500, len(key)), replace=False)
+    pairs = [tuple(decode(v) for v in divmod(int(k), ingest.CODE_BASE)) for k in key[picks]]
+    limits = [(decode(int(c)), int(v)) for c, v in zip(mue["code"][:500], mue["value"][:500]) if int(v) > 0]
+    stream_frame = claims.add_dme(claims.inject_scenarios(real, pairs, limits))
+    columns = dict(held.tables[quarters[-1], "PRA", "mue"]["columns"])
+    columns["value"] = columns["value"] + 1
+    store.register(ingest.Parsed(quarters[-1], "mue", "PRA", columns, ()), "bench")
+    second = store.create_snapshot("bench")
+    data = work / f"claims-{lines}.parquet"
+    claims.assign_sequence(stream_frame).write_parquet(data)
+    meta = {"data": str(data), "sha256": hashlib.sha256(data.read_bytes()).hexdigest(),
+            "snapshots": [first, second], "lines": stream_frame.height}
+    (work / f"bench-{lines}.json").write_text(json.dumps(meta))
+    return meta
+
+
 def load_engines(work: Path, snapshots: list[str], store_name: str = "store"):
     store, cache = Store(work / store_name), {}
     loaded = [store.load(s) for s in snapshots]
@@ -294,8 +327,10 @@ def reload_folders(store: Store, root: Path) -> list[Path]:
     for variant in ("changed", "original", "corrupt"):
         folder = root / variant / "2027Q1" / "ptp_pra"
         folder.mkdir(parents=True)
-        (root / variant / "SYNTHETIC").write_text("made-up\n")
-        flipped = pl.col("ind") if variant != "changed" else 1 - pl.col("ind")
+        if store.is_synthetic():
+            (root / variant / "SYNTHETIC").write_text("made-up\n")
+        # 0 and 1 swap; 9 (no active edit) stays, as real tables hold it
+        flipped = pl.col("ind") if variant != "changed" else pl.when(pl.col("ind") == 9).then(9).otherwise(1 - pl.col("ind"))
         lines = base.select(pl.concat_str(
             [text("a"), text("b"), pl.lit(""), pl.col("eff").cast(pl.String),
              pl.when(pl.col("del") == ingest.OPEN_END).then(pl.lit("*")).otherwise(pl.col("del").cast(pl.String)),
@@ -310,13 +345,19 @@ def reload_folders(store: Store, root: Path) -> list[Path]:
 
 
 def reload_proof(work: Path, lines: int = 1_000_000, reloads: int = 20, ptp_rows: int = PTP_ROWS,
-                 batch_lines: int = 5_000, interval: float = 0.75, full_speed: bool = False) -> dict:
+                 batch_lines: int = 5_000, interval: float = 0.75, full_speed: bool = False,
+                 real_claims: Path | None = None) -> dict:
     """Stream `lines` at a fixed offered rate while reloading `reloads` times and offering one
-    corrupt file. `work` must be outside the repository (ingestion refuses otherwise)."""
+    corrupt file. `work` must be outside the repository (ingestion refuses otherwise).
+    With `real_claims` (a parquet of claim lines) the tables already in work/store are used as
+    they are, and the stream is the first `lines` lines of that file."""
     store = Store(work / "store")
-    build_tables(store, ptp_rows)
-    store.activate(store.create_snapshot("proof"), "proof")
-    frame = make_stream(store.load(store.active()), lines - lines // 1000)
+    if real_claims is None:
+        build_tables(store, ptp_rows)
+        store.activate(store.create_snapshot("proof"), "proof")
+        frame = make_stream(store.load(store.active()), lines - lines // 1000)
+    else:
+        frame = pl.read_parquet(real_claims).head(lines - lines // 1000)
     repeats = frame.sample(lines // 1000, seed=1).drop("sequence_id")  # duplicate source lines
     frame = claims.assign_sequence(pl.concat([frame.drop("sequence_id"), repeats]))
     changed, original, corrupt = reload_folders(store, work / "incoming")
@@ -422,10 +463,11 @@ def reload_proof(work: Path, lines: int = 1_000_000, reloads: int = 20, ptp_rows
     }
 
 
-def kill_and_restart(work: Path, lines: int = 200_000, batches: int = 100) -> dict:
+def kill_and_restart(work: Path, lines: int = 200_000, batches: int = 100, real_claims: Path | None = None) -> dict:
     """Kill the worker process mid-run, start it again, and reconcile what is on disk."""
     store = Store(work / "store")
-    frame = make_stream(store.load(store.active()), lines)
+    frame = make_stream(store.load(store.active()), lines) if real_claims is None \
+        else pl.read_parquet(real_claims).head(lines)
     frame.write_parquet(work / "input.parquet")
     out = work / "killed"
     command = [sys.executable, str(HERE / "stream.py"), str(work / "input.parquet"), str(out),
@@ -461,14 +503,21 @@ def main() -> int:
     parser.add_argument("--rules", type=int, default=0, help="run with this many custom rules that went through the gates")
     parser.add_argument("--reload", action="store_true", help="run the hot-reload proof instead")
     parser.add_argument("--full-speed", action="store_true", help="with --reload: no pacing, reloads run continuously")
+    parser.add_argument("--real-carrier", action="append", type=Path, metavar="CSV",
+                        help="DE-SynPUF carrier file (repeat); builds the stream from real claims and the store in --work")
+    parser.add_argument("--real-quarters", nargs="+", default=["2027Q1"], help="quarters the claim dates are mapped onto")
+    parser.add_argument("--real-store", type=Path, help="with --reload: copy this store of real tables and use it")
+    parser.add_argument("--real-claims", type=Path, help="with --reload --real-store: parquet of real claim lines")
     parser.add_argument("--cold-child", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--cold-store", default="store", help=argparse.SUPPRESS)
     parser.add_argument("--cold-snapshot", action="append", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.reload:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
-            report = {"reload": reload_proof(Path(folder), args.lines, full_speed=args.full_speed),
-                      "kill_restart": kill_and_restart(Path(folder))}
+            if args.real_store:
+                shutil.copytree(args.real_store, Path(folder) / "store")  # the proof adds releases: never touch the original
+            report = {"reload": reload_proof(Path(folder), args.lines, full_speed=args.full_speed, real_claims=args.real_claims),
+                      "kill_restart": kill_and_restart(Path(folder), real_claims=args.real_claims)}
         default = "reload_full_speed_results.json" if args.full_speed else "reload_results.json"
         out = default if args.out == "bench_results.json" else args.out
         Path(out).write_text(json.dumps(report, indent=1))
@@ -485,6 +534,8 @@ def main() -> int:
         return 0
     if args.rules:
         return rules_run(work, args.lines, args.rules, args.runs, "rules_bench_results.json" if args.out == "bench_results.json" else args.out)
+    if args.real_carrier and not (work / f"bench-{args.lines}.json").exists():
+        prepare_real(work, Store(work / "store"), args.real_carrier, args.lines, args.real_quarters)
     meta = prepare(work, args.lines)
     if args.cold_child:
         cold_child(work, meta["snapshots"], meta["data"])

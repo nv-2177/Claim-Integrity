@@ -145,11 +145,25 @@ def main(argv: list[str]) -> int:
                 print("  MISS", miss)
             failed += len(misses)
     draft = "--draft" in argv
-    unreviewed = sum(1 for rows in load_cases().values() for r in rows if not r.get("reviewer", "").strip())
+    root = os.environ.get("NCCI_DATA_DIR")
+    set_b = Path(root) / "set_b_cases.csv" if root else None
+    no_b = not set_b or not set_b.exists()
+    cases = load_cases()
+    if not no_b:
+        with set_b.open(newline="", encoding="utf-8") as f:
+            cases["B"] = list(csv.DictReader(f))
+        with tempfile.TemporaryDirectory() as folder:
+            store = Store(Path(folder) / "store")
+            ingest.load(Path(root), store, "check")
+            counts, misses = score(store.load(store.create_snapshot("check")), cases["B"], run)
+        print(table("B", counts))
+        print(f"set B: {len({r['case_id'] for r in cases['B']})} cases, {len(misses)} missed lines")
+        for miss in misses:
+            print("  MISS", miss)
+        failed += len(misses)
+    unreviewed = sum(1 for rows in cases.values() for r in rows if not r.get("reviewer", "").strip())
     if unreviewed:
         print(f"UNAPPROVED: {unreviewed} case lines have no reviewer sign-off")
-    root = os.environ.get("NCCI_DATA_DIR")
-    no_b = not root or not (Path(root) / "set_b_cases.csv").exists()
     if no_b:
         print("set B: NOT RUN (needs real CMS files and set_b_cases.csv)")
     if (unreviewed or no_b) and draft:
