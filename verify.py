@@ -99,6 +99,11 @@ def verify(cert, key=None):
             want = "mue" if kind == "MUE" else "ptp"
             held = releases.get((edit["quarter"], tbl, want))
             check(f"{tag} names release {edit['release']} which the snapshot holds", held and held[0] == edit["release"])
+            want_kind = want
+            src = [s for s in body.get("sources", []) if (s.get("quarter"), s.get("table"), s.get("kind"), s.get("release")) == (edit["quarter"], tbl, want_kind, edit["release"])]
+            check(f"{tag} names the source file of its table release",
+                  bool(src) and bool(src[0].get("files")) and all(f.get("file") and len(str(f.get("sha256", ""))) == 64
+                                                                  and all(ch in "0123456789abcdef" for ch in f["sha256"]) for f in src[0]["files"]))
             ev = edit.get("evidence") or {}
             if kind == "MUE":
                 code = edit["rule_id"].split("-", 2)[2]

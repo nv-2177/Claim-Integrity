@@ -177,14 +177,20 @@ class Proof:
             if ev is not None:
                 keep["evidence"] = ev
             edits.append(keep)
+        used = {(e["quarter"], e["rule_id"].split("-")[1], "mue" if e["kind"] == "MUE" else "ptp", e["release"])
+                for e in edits if e["kind"] in ("MUE", "PTP", "BYPASS", "CYCLE")}
+        sources = [{"quarter": r["quarter"], "table": r["table_type"], "kind": r["kind"], "release": r["release"],
+                    "content_hash": r["content_hash"],
+                    "files": [{"file": f["file"], "sha256": f["sha256"]} for f in json.loads(r["files"] or "[]")]}
+                   for r in self.store.releases() if (r["quarter"], r["table_type"], r["kind"], r["release"]) in used]
         rule_bodies = {f"{r}:{v}": self.store.rule_body(r, v) for r, v, *_ in json.loads(body_text).get("rules", [])}
         mine = next(l for l in lines if int(l["seq"]) == seq)
         body = {"format": 1, "line": {"seq": seq, **{c: str(mine[c]) for c in COLUMNS}},
                 "group": [{"seq": int(l["seq"]), **{c: str(l[c]) for c in COLUMNS}} for l in lines],
                 "decision": {"disposition": now["disposition"], "reason": now["reason_code"]},
-                "edits": edits, "snapshot": {"id": sid, "body": body_text}, "rule_bodies": rule_bodies,
+                "edits": edits, "sources": sources, "snapshot": {"id": sid, "body": body_text}, "rule_bodies": rule_bodies,
                 "audit_head": self.store.verify_audit()[2],
-                "note": "Check with: python verify.py certificate.json"}
+                "note": "Check with: python verify.py certificate.json. A finding is a lead for review, not an accusation and not a payment decision."}
         text = canon(body)
         cert = {"certificate_id": hashlib.sha256(text.encode()).hexdigest(), "body": body, "signature": None}
         key = os.environ.get("PRECEPT_AUDIT_KEY")

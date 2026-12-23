@@ -9,7 +9,7 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [ ] TEAM  40+ real-row cases, checked by hand (20 PTP cases built from real rows, 0 MUE cases; hand check not done)
 - [ ] TEAM  All cases reviewed by someone who did not write the engine
 - [ ] TEAM  Assumed rules confirmed by a coding expert or the organisers
-- [ ] TODO  Precision and recall by set, edit type, modifier indicator and MUE indicator
+- [x] DONE  Precision and recall by set, edit type, modifier indicator and MUE indicator (python check.py; 1.0 on 55 made-up cases of set A, author-written and not yet reviewed; set B needs real files)
 - [x] DONE  PAY / DENY / NOT_EVALUABLE / QUARANTINED outcomes (D-38)
 - [ ] TODO  reference.py rewritten in a fresh session without seeing engine.py
 
@@ -43,8 +43,8 @@ Status: DONE, TODO, TEAM (needs a person or files).
 ## Common guidelines
 - [x] DONE  Data sourcing, cleaning and validation documented (DATA.md)
 - [x] DONE  AI_USE.md: confirmed models only
-- [ ] TODO  Every finding traceable to its source; shown as a lead, not an accusation
-- [ ] TODO  No real hospital names; no PHI; no CPT descriptions
+- [x] DONE  Every finding traceable to its source (certificate `sources`: table release, file name, sha256; verify.py checks them: test_a_certificate_names_the_source_file_of_every_table_release_it_used, test_a_certificate_with_a_missing_or_altered_source_is_rejected); shown as a lead, not an accusation (test_results_certificates_and_the_page_say_a_finding_is_a_lead). verify.py checks the hash is well formed, not that it matches the original CMS file
+- [x] DONE  No real hospital names; no PHI; no CPT descriptions in tracked files (test_ps3.py: test_no_hospital_or_facility_name_is_tracked, test_no_tracked_file_holds_an_ssn_phone_number_or_email_address, test_no_code_descriptor_text_is_tracked, test_every_code_in_the_data_files_is_made_up, test_no_cms_or_spreadsheet_files_are_tracked). Pattern checks, not proof; git history was not scanned by this test
 
 ## Stand out (after the items above)
 - [x] DONE  Decision certificate checked by a separate verify.py
@@ -65,3 +65,6 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [x] DONE  Decision certificate + verify.py; judge challenge; replay under any held release; quarter radar; rollback lists affected results; break-it panel (separate demo store); guided demo with reset; DEMO.md; LIMITATIONS.md
 - [x] DONE  Docker image built and run; CI workflow passes on GitHub; claim feed needs PRECEPT_API_KEY (test_auth.py test_claim_feed_*)
 - [ ] TEAM  Real data stays TEAM as instructed (MUE files, 2026Q4 OPH f1, DE-SynPUF); every result is on made-up data
+
+## PS3.txt check (2026-12-23)
+Each PS3 sentence has a test in test_ps3.py (modifiers 59/XE/XS/XP/XU/25, rule ID and table version, date-of-service quarter, MUE indicators, data-fit documentation, AI disclosure, public/synthetic data, anonymity, leads not accusations). Still not met: DE-SynPUF as the real claim stream, real MUE tables, 40+ real-row cases (TEAM).

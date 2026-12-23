@@ -27,3 +27,5 @@ pre { background: var(--bg); padding: .5rem; overflow: auto; border-radius: 4px;
 label { display: inline-block; margin-right: .8rem; } #loginForm label { display: block; margin: .5rem 0; }
 
 tr.changed td { background: #fff8c5; font-weight: 600; } tr.same td { color: var(--mute); }
+
+footer#lead-notice { padding: .6rem 1rem; border-top: 1px solid var(--line); font-size: .85rem; color: var(--muted, #555); }

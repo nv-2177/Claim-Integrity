@@ -63,6 +63,9 @@ class NewRule(BaseModel):
     drafted_from: str = Field("", max_length=1000)
 
 
+LEAD_NOTICE = "A finding is a lead for review, not an accusation and not a payment decision."
+
+
 class Replay(BaseModel):
     sequence_id: int = Field(ge=1)
     snapshot_id: str = Field(max_length=32)
@@ -196,7 +199,7 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
                          for s, a_, b_, c_, d_, line in zip(
                              frame["sequence_id"].to_list(), keys["k_source"].to_list(), keys["k_beneficiary"].to_list(),
                              keys["k_provider"].to_list(), keys["k_day"].to_list(), raw)]
-            response = {"results": [r for r in rows if r["sequence_id"] >= first],
+            response = {"notice": LEAD_NOTICE, "results": [r for r in rows if r["sequence_id"] >= first],
                         "adjustments": [r for r in rows if r["sequence_id"] < first]}
             ledger.commit(idempotency_key, digest, new_lines, stored, response)
         return response

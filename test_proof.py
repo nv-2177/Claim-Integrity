@@ -18,6 +18,7 @@ from store import Store
 from test_fixes import row, sample, store  # noqa: F401  (fixtures)
 
 HERE = Path(__file__).parent
+MADE_UP_FILE = (ingest.FileCounts("made_up_mue.csv", "0" * 64, 2, 1, 0, 1),)
 PASSWORD = "correct horse battery"
 
 
@@ -151,7 +152,7 @@ def second_release(store, mue_add=1):
     loaded = store.load(first)
     columns = dict(loaded.tables["2027Q1", "PRA", "mue"]["columns"])
     columns["value"] = columns["value"] + mue_add
-    store.register(ingest.Parsed("2027Q1", "mue", "PRA", columns, ()), "test")
+    store.register(ingest.Parsed("2027Q1", "mue", "PRA", columns, MADE_UP_FILE), "test")
     return first, store.create_snapshot("test")
 
 
@@ -177,7 +178,7 @@ def test_radar_counts_what_changed_between_releases(api, store):
     mue["value"][1] = max(1, mue["value"][1] - 1) if mue["value"][1] > 1 else mue["value"][1] + 1   # one changed
     keep = np.ones(n, bool); keep[2] = False            # one code removed
     mue = {k: v[keep] for k, v in mue.items()}
-    store.register(ingest.Parsed("2027Q1", "mue", "PRA", mue, ()), "test")
+    store.register(ingest.Parsed("2027Q1", "mue", "PRA", mue, MADE_UP_FILE), "test")
     second = store.create_snapshot("test")
     out = api.get("/radar", params={"old": first, "new": second}).json()
     changed = [t for t in out["tables"] if not t["identical"]]

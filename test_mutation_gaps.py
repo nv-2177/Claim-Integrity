@@ -20,6 +20,8 @@ from store import Store
 from test_fixes import row, sample, store  # noqa: F401  (fixtures)
 from test_proof import PASSWORD, api, lines_for_every_kind, send  # noqa: F401
 
+from test_proof import MADE_UP_FILE  # noqa: E402
+
 
 def recompute(cert):
     cert["certificate_id"] = hashlib.sha256(proof.canon(cert["body"]).encode()).hexdigest()
@@ -159,7 +161,7 @@ def test_two_rollbacks_in_a_row_land_on_the_right_engine(store):
     import ingest
     for bump in (1, 2):
         columns = {**columns, "value": columns["value"] + 1}
-        store.register(ingest.Parsed("2027Q1", "mue", "PRA", columns, ()), "t")
+        store.register(ingest.Parsed("2027Q1", "mue", "PRA", columns, MADE_UP_FILE), "t")
         ids.append(store.create_snapshot("t"))
     live.switch(ids[1], "t"); live.switch(ids[2], "t")
     assert live.rollback("t") == ids[1] and live.engine.snapshot_id == ids[1]
@@ -490,7 +492,7 @@ def test_reference_tables_are_rebuilt_for_a_different_snapshot_and_reused_for_th
     book = _book(store)
     a = store.load(store.active())
     columns = dict(a.tables["2027Q1", "PRA", "mue"]["columns"])
-    store.register(ingest.Parsed("2027Q1", "mue", "PRA", {**columns, "value": columns["value"] + 1}, ()), "t")
+    store.register(ingest.Parsed("2027Q1", "mue", "PRA", {**columns, "value": columns["value"] + 1}, MADE_UP_FILE), "t")
     b = store.load(store.create_snapshot("t"))
     assert book._reference_tables(a) is book._reference_tables(a)
     assert book._reference_tables(b) is not book._reference_tables(a)
@@ -525,3 +527,28 @@ def test_a_certificate_checks_the_mue_release_not_the_ptp_one(store):
     _, second = second_release(store)                        # MUE release 2, PTP still release 1
     cert = proof.Proof(store).certificate_for([{"seq": 1, **row("Z4001", "9")}], 1, second)
     assert cert["body"]["edits"][0]["release"] == 2 and not failed_checks(cert)
+
+
+# ----- PS3: "Generated output must be checked and traceable to its source" ------------------------
+def _cert(store, code="Z4001", units="9"):
+    return proof.Proof(store).certificate_for([{"seq": 1, **row(code, units)}], 1, store.active())
+
+
+def test_a_certificate_names_the_source_file_of_every_table_release_it_used(store):
+    cert = _cert(store)
+    used = {(e["quarter"], e["rule_id"].split("-")[1], "mue" if e["kind"] == "MUE" else "ptp", e["release"]) for e in cert["body"]["edits"]}
+    assert used
+    listed = {(s["quarter"], s["table"], s["kind"], s["release"]) for s in cert["body"]["sources"]}
+    assert used <= listed
+    for s in cert["body"]["sources"]:
+        assert s["files"] and all(len(f["sha256"]) == 64 and f["file"] for f in s["files"])
+    assert not failed_checks(cert)
+
+
+def test_a_certificate_with_a_missing_or_altered_source_is_rejected(store):
+    gone = _cert(store)
+    gone["body"]["sources"] = []
+    assert any("source" in n for n in failed_checks(recompute(gone)))
+    bad = _cert(store)
+    bad["body"]["sources"][0]["files"][0]["sha256"] = "zz"
+    assert any("source" in n for n in failed_checks(recompute(bad)))
