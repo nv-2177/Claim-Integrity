@@ -586,23 +586,24 @@ def simulate(engine, current: list, proposed: list, frame, rule_id: str | None =
     joined = before.results.select("sequence_id", before=pl.col("disposition")).join(
         after.results.select("sequence_id", after=pl.col("disposition")), on="sequence_id")
     changed = joined.filter(pl.col("before") != pl.col("after"))
-    transitions = {f"{b} -> {a}": n for (b, a), n in
-                   changed.group_by("before", "after").len().select(pl.struct("before", "after"), "len").iter_rows()}
+    transitions = {f"{b} -> {a}": n for b, a, n in changed.group_by("before", "after").len().iter_rows()}
     custom = ("CUSTOM", "CUSTOM_REVIEW", "SHADOW_DENY", "SHADOW_REVIEW")
+    plain = engine.with_rules([]).run(frame)  # CMS edits alone: the floor no custom rule may go below
     cms = lambda e: e.filter(~pl.col("kind").is_in(custom)).select("sequence_id", "kind", "rule_id", "quarter", "release").sort(
         "sequence_id", "kind", "rule_id")
     hits = after.edits.filter(pl.col("kind").is_in(custom))
-    per_rule = {f"{r} v{v}": n for (r, v), n in hits.group_by("rule_id", "rule_version").len().select(
-        pl.struct("rule_id", "rule_version"), "len").iter_rows()} if hits.height else {}
-    weakened = sum(SEVERITY[b] > SEVERITY[a] for b, a in changed.select("before", "after").iter_rows())
+    per_rule = {f"{rid} v{ver}": n for rid, ver, n in hits.group_by("rule_id", "rule_version").len().iter_rows()}
+    floor = plain.results.select("sequence_id", floor=pl.col("disposition")).join(
+        after.results.select("sequence_id", after=pl.col("disposition")), on="sequence_id")
+    weakened = sum(SEVERITY[a] < SEVERITY[f] for f, a in floor.select("floor", "after").iter_rows())
     lines = frame.height
     picked = changed.head(examples)["sequence_id"].to_list()
     rows = {r["sequence_id"]: r for r in frame.filter(pl.col("sequence_id").is_in(picked)).iter_rows(named=True)}
     return {
         "lines": lines, "changed_lines": changed.height, "transitions": transitions, "hits_by_rule": per_rule,
         "share_changed": round(changed.height / lines, 6) if lines else 0.0,
-        "cms_edits_identical": cms(before.edits).equals(cms(after.edits)),
-        "outcomes_weakened": weakened,
+        "cms_edits_identical": cms(plain.edits).equals(cms(after.edits)),
+        "outcomes_weaker_than_cms": weakened,
         "examples": [{"line": {k: v for k, v in rows[s].items() if k != "sequence_id"}, "sequence_id": s,
                       "before": b, "after": a} for s, b, a in changed.head(examples).select(
                           "sequence_id", "before", "after").iter_rows()],

@@ -187,7 +187,7 @@ class RuleBook:
             db.execute("UPDATE rule_versions SET simulated_hash=? WHERE rule_id=? AND version=?",
                        (row["body_hash"], rule_id, version))
             self._event(db, rule_id, version, actor, "simulated", {
-                "lines": report["lines"], "changed": report["changed_lines"], "weakened": report["outcomes_weakened"]})
+                "lines": report["lines"], "changed": report["changed_lines"], "weaker_than_cms": report["outcomes_weaker_than_cms"]})
         return report
 
     def approve(self, rule_id: str, version: int, approver: str) -> None:

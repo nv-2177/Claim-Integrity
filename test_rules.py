@@ -335,3 +335,174 @@ def test_rules_survive_a_restart(world):
     again = stream.Live(store)
     assert [l.rule.rule_id for l in again.snapshot.rules] == ["R-UNITS"]
     assert again.engine.run(frame([line()])).results["disposition"].to_list() == ["DENY"]
+
+
+# detection: each finding comes with an example that really triggers it ----------------------
+
+def parsed(**kw):
+    return R.parse_rule(spec(**kw), 1)
+
+
+def kinds(findings):
+    return sorted(f.kind for f in findings)
+
+
+def example_fires(world, example, *rules_):
+    """The example line fires every named rule, in both engines and in the plain matcher."""
+    store, live, book = world
+    loaded = [LoadedRule(r) for r in rules_]
+    raw = {c: example[c] for c in COLUMNS}
+    out = live.engine.with_rules(loaded).run(frame([raw]))
+    ref = reference.evaluate(live.snapshot, [ClaimLine(raw["claim_id"], raw["line_id"], raw["beneficiary"], raw["provider"], raw["dos"],
+                                                       raw["source"], raw["code"], tuple(raw["modifiers"].split()), raw["units"], 1)], loaded)[0]
+    got = {r for r in out.edits["rule_id"].to_list() if r.startswith("RULE-")}
+    assert got == {f"RULE-{r.rule_id}" for r in rules_} == {e.rule_id for e in ref.edits if e.rule_id.startswith("RULE-")}
+
+
+def test_duplicate_overlap_contradiction_and_shadow_findings(world):
+    store, live, book = world
+    engine = live.engine
+    base = parsed(rule_id="BASE", codes=["Z9001", "Z9002"], min_units=3)
+    same = parsed(rule_id="SAME", codes=["Z9002", "Z9001"], min_units=3)
+    narrower = parsed(rule_id="NARROW", codes=["Z9001"], min_units=5)
+    wider = parsed(rule_id="WIDE", codes=[], min_units=1)
+    review = parsed(rule_id="REVIEW", codes=["Z9001"], min_units=3, action="REVIEW")
+    partial = parsed(rule_id="PART", codes=["Z9002", "Z9003"], min_units=2, sources=["practitioner"])
+    cases = [(same, "DUPLICATE", base), (narrower, "SHADOWED", base), (base, "SHADOWS", narrower), (review, "CONTRADICTION", base),
+             (partial, "OVERLAP", base), (wider, "SHADOWS", base)]
+    for candidate, kind, other in cases:
+        found = [f for f in R.analyze(candidate, [other], engine) if f.kind == kind]
+        assert found, (candidate.rule_id, kind, kinds(R.analyze(candidate, [other], engine)))
+        assert found[0].example is not None and found[0].other == (other.rule_id, 1)
+        example_fires(world, found[0].example, candidate, other)
+    assert not [f for f in R.analyze(base, [parsed(rule_id="APART", codes=["Z9500"], min_units=3)], engine)]
+
+
+def test_review_is_shadowed_by_a_stronger_rule_and_dates_separate_rules(world):
+    store, live, book = world
+    deny = parsed(rule_id="STRONG", codes=["Z9001"], min_units=1)
+    weak = parsed(rule_id="WEAK", codes=["Z9001"], min_units=3, action="REVIEW")
+    found = {f.kind for f in R.analyze(weak, [deny], live.engine)}
+    assert {"SHADOWED", "CONTRADICTION"} <= found
+    early = parsed(rule_id="EARLY", effective_to="2026-12-31")
+    late = parsed(rule_id="LATE", effective_from="2027-01-01")
+    assert R.analyze(early, [late], live.engine) == []
+
+
+def test_unsatisfiable_rule_is_blocked(world):
+    store, live, book = world
+    impossible = parsed(rule_id="NEVER", modifiers_any=["59"], modifiers_none=["59"])
+    assert [f.kind for f in R.analyze(impossible, [], live.engine)] == ["UNSATISFIABLE"]
+    rule_id, v = book.create(spec("NEVER", modifiers_any=["59"], modifiers_none=["59"]), "alice")
+    assert [f["kind"] for f in book.check(rule_id, v)] == ["UNSATISFIABLE"]
+    assert not book.test(rule_id, v, "alice")["passed"]
+
+
+def test_cms_covered_and_partial_with_verified_examples(world):
+    """Z4001 has an MUE of 2 in the sample tables (practitioner and outpatient 4)."""
+    store, live, book = world
+    covered = parsed(rule_id="COVER", codes=["Z4001"], min_units=5, sources=["practitioner"])
+    found = [f for f in R.analyze(covered, [], live.engine) if f.kind.startswith("CMS")]
+    assert [f.kind for f in found] == ["CMS_COVERED"]
+    out = live.engine.run(frame([{c: found[0].example[c] for c in COLUMNS}]))
+    assert out.results["disposition"].to_list() == ["DENY"] and out.edits["kind"].to_list() == ["MUE"]
+    partial = parsed(rule_id="PARTIAL", codes=["Z4001"], min_units=3)  # all sources: the DME limit is 5? practitioner 2, outpatient 4
+    kinds_ = [f.kind for f in R.analyze(partial, [], live.engine) if f.kind.startswith("CMS")]
+    assert kinds_ == ["CMS_PARTIAL"]
+    not_covered = parsed(rule_id="BELOW", codes=["Z4001"], min_units=2, sources=["practitioner"])
+    assert not [f for f in R.analyze(not_covered, [], live.engine) if f.kind.startswith("CMS")]
+    ranged = parsed(rule_id="RANGE", codes=["Z4000-Z4999"], min_units=5)
+    assert not [f for f in R.analyze(ranged, [], live.engine) if f.kind.startswith("CMS")]
+
+
+# generated boundary tests -----------------------------------------------------------------
+
+BOUNDARY_RULES = [
+    spec("B-UNITS", codes=["Z9001"], min_units=3, max_units=6),
+    spec("B-DATES", codes=["Z9001"], effective_from="2027-01-15", effective_to="2027-02-20"),
+    spec("B-RANGE", codes=["Z9100-Z9120"], sources=["practitioner", "outpatient"]),
+    spec("B-NUMERIC", codes=["99202-99499"], min_units=1),
+    spec("B-MODS", codes=["Z9001"], modifiers_any=["59", "XS"], modifiers_none=["LT"], action="REVIEW"),
+    spec("B-PROV", codes=["Z9001"], providers=["P7", "P8"], min_units=None),
+]
+
+
+@pytest.mark.parametrize("data", BOUNDARY_RULES, ids=lambda d: d["rule_id"])
+def test_generated_boundary_tests_pass_on_both_engines(world, data):
+    store, live, book = world
+    rule_id, v = book.create(data, "alice")
+    report = book.test(rule_id, v, "alice")
+    assert report["passed"], report["failures"]
+    labels = " | ".join(c["label"] for c in report["cases"])
+    if data.get("min_units", 0) and data["min_units"] > 1:
+        assert "one unit below min_units" in labels and "exactly min_units" in labels
+    if data.get("max_units"):
+        assert "one unit above max_units" in labels
+    if data.get("effective_from"):
+        assert "day before effective_from" in labels and "day after effective_to" in labels
+    if "-" in data["codes"][0]:
+        assert "just before the range" in labels and "just after the range" in labels
+    if data.get("modifiers_none"):
+        assert "forbidden modifier" in labels
+    assert report["tests"] >= 4
+
+
+@pytest.mark.parametrize("breakage", ["min_units", "max_units", "dates", "range", "modifier_none"])
+def test_generated_tests_catch_a_wrong_engine(world, monkeypatch, breakage):
+    """Plant a boundary bug in the vectorised engine: the generated tests must notice."""
+    import engine_rules
+    store, live, book = world
+    data = {"min_units": spec("XRULE", min_units=3, max_units=6), "max_units": spec("XRULE", min_units=3, max_units=6),
+            "dates": spec("XRULE", effective_from="2027-01-15", effective_to="2027-02-20"),
+            "range": spec("XRULE", codes=["Z9100-Z9120"], min_units=None),
+            "modifier_none": spec("XRULE", modifiers_any=["59"], modifiers_none=["LT"], min_units=None)}[breakage]
+    original = engine_rules.CompiledRules.__init__
+
+    def broken(self, loaded):
+        original(self, loaded)
+        if breakage == "min_units":
+            self.umin = self.umin + 1
+        elif breakage == "max_units":
+            self.umax = self.umax + 1
+        elif breakage == "dates":
+            self.dto = self.dto + 1 if self.dto[0] < 99999999 else self.dto
+        elif breakage == "range":
+            self.wide = [(i, [(s, lo, hi + 1) for s, lo, hi in spans] if spans else spans) for i, spans in self.wide]
+        else:
+            self.none_mask = self.none_mask * 0
+    monkeypatch.setattr(engine_rules.CompiledRules, "__init__", broken)
+    rule_id, v = book.create(data, "alice")
+    report = book.test(rule_id, v, "alice")
+    assert not report["passed"] and any("fast engine" in f for f in report["failures"])
+    assert book.history(rule_id)["versions"][0]["state"] == "draft"
+
+
+def test_a_rule_with_no_loaded_quarter_cannot_be_tested(world):
+    store, live, book = world
+    rule_id, v = book.create(spec("FUTURE", effective_from="2030-01-01"), "alice")
+    report = book.test(rule_id, v, "alice")
+    assert not report["passed"] and "cannot be tested" in report["failures"][0]
+
+
+# simulation -------------------------------------------------------------------------------
+
+def test_simulation_reports_what_changes_and_checks_the_invariants(world):
+    store, live, book = world
+    rule_id, v = book.create(spec(codes=["Z9001"], min_units=3), "alice")
+    rows = [line(units=str(u), ben=f"b{i}") for i, u in enumerate([1, 2, 3, 4, 5, 3])] + [line("Z4001", "9", ben="m")]
+    report = book.simulate(rule_id, v, frame(rows), "alice")
+    assert report["lines"] == 7 and report["changed_lines"] == 4
+    assert report["transitions"] == {"PAY -> DENY": 4} and report["hits_by_rule"] == {"RULE-R-UNITS v1": 4}
+    assert report["cms_edits_identical"] and report["outcomes_weaker_than_cms"] == 0 and len(report["examples"]) == 4
+    assert report["examples"][0]["before"] == "PAY" and report["examples"][0]["after"] == "DENY"
+    assert book.history(rule_id)["versions"][0]["simulated"]
+
+
+def test_simulating_a_new_version_compares_it_with_the_live_one(world):
+    store, live, book = world
+    rule_id, v1 = go_live(world, spec(min_units=3))
+    _, v2 = book.create(spec(min_units=5), "alice")
+    rows = [line(units=str(u), ben=f"b{u}") for u in (2, 3, 4, 5, 6)]
+    report = book.simulate(rule_id, v2, frame(rows), "alice")
+    assert report["transitions"] == {"DENY -> PAY": 2}  # units 3 and 4 are no longer caught
+    assert report["outcomes_weaker_than_cms"] == 0 and report["cms_edits_identical"]
