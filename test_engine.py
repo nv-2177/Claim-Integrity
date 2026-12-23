@@ -116,7 +116,9 @@ def test_checked_in_files_match_generator(tmp_path):
     make_cases.write(tmp_path)
     for name in ("sample_ptp.csv", "sample_mue.csv"):
         assert (tmp_path / name).read_text() == (HERE / name).read_text()
-    strip = lambda rows: [{k: v for k, v in r.items() if k != "reviewer"} for r in rows]
+    # a human-reviewed case carries its reviewer and a reviewed author label; nothing else may differ
+    strip = lambda rows: [{k: ("ai-draft" if k == "author" and r["reviewer"] else v) for k, v in r.items() if k != "reviewer"}
+                          for r in rows]
     with (tmp_path / "gold_cases.csv").open(newline="", encoding="utf-8") as f:
         assert strip(csv.DictReader(f)) == strip(GOLD)
 
@@ -139,6 +141,26 @@ def test_reviewer_signoff_survives_only_unchanged_cases(tmp_path):
     with path.open(newline="", encoding="utf-8") as f:
         signed = {r["case_id"] for r in csv.DictReader(f) if r["reviewer"]}
     assert signed == {"A001"}
+
+
+def test_reviewed_label_survives_with_the_reviewer_and_goes_when_the_case_changes(tmp_path):
+    make_cases.write(tmp_path)
+    path = tmp_path / "gold_cases.csv"
+    with path.open(newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        if r["case_id"] in ("A001", "A002"):
+            r["reviewer"], r["author"] = "R", "ai"
+        if r["case_id"] == "A002":
+            r["expected_disposition"] = "NOT_EVALUABLE"
+    with path.open("w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, make_cases.FIELDS)
+        w.writeheader()
+        w.writerows(rows)
+    make_cases.write(tmp_path)
+    with path.open(newline="", encoding="utf-8") as f:
+        out = {r["case_id"]: (r["reviewer"], r["author"]) for r in csv.DictReader(f) if r["case_id"] in ("A001", "A002")}
+    assert out == {"A001": ("R", "ai"), "A002": ("", "ai-draft")}
 
 
 def test_set_b_builder_on_made_up_files(tmp_path):

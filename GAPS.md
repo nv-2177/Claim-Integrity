@@ -7,7 +7,7 @@ Status: DONE, TODO, TEAM (needs a person or files).
 ## Edit accuracy (30%)
 - [ ] TEAM  Real CMS files: loaded and reconciled with 0 refused rows: PTP 2027Q1 PRA and OPH, PTP 2026Q4 PRA, MUE 2027Q1 PRA, OPH and DME (DATA.md). **Missing: MUE for 2026Q4 and 2026Q4 OPH PTP part f1**, so 2026Q4 lines are NOT_EVALUABLE (NO_QUARTER)
 - [ ] TEAM  Set B built from real rows for 2027Q1: 36 cases (16 PTP, 20 MUE; 20 PTP wanted, the deletion-date pool was too small), 68 lines; both engines 0 missed lines (python check.py with NCCI_DATA_DIR). Built by script, **not hand checked**
-- [ ] TEAM  All cases reviewed by someone who did not write the engine
+- [ ] TEAM  All cases reviewed by someone who did not write the engine: sample done by Dharani R V (37 cases) and Neveda V (50 cases); 55 cases signed, 335 not. **27 disputed, to be settled by the team (the reviewer's answer differs from the key, so either the key or the answer is wrong): A016 A017 A113 A140 A145 A150 A155 A167 A213 A221 A229 A231 A233 A239 A245 A251 A252 A253 A263 A285 A297 A313 A324 C010 C022 C026 C034**
 - [ ] TEAM  Assumed rules confirmed by a coding expert or the organisers
 - [x] DONE  Precision and recall by set, edit type, modifier indicator and MUE indicator (python check.py; 1.0 on 337 made-up cases of set A and 53 of set C, author-written and not yet reviewed; set B needs real files)
 - [x] DONE  D-52: 59/XE/XP/XS/XU ignored on 77427, 92012-92014, 99201-99499 from 2024-06-04 (both engines, 98 tests in test_x_modifiers_on_em.py, 11 gold cases). **The CMS primary PDF has not been read by the team**

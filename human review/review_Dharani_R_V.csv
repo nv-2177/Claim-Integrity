@@ -1,0 +1,75 @@
+case_id,shared,decisions,line_no,claim_id,beneficiary,provider,dos,source,code,modifiers,units,my_disposition,my_edits,comment
+A001,,D-05 D-06,1,A001-C1,B1,P1,2026-08-20,practitioner,Z1001,,1,PAY,NONE,Column 1 is payable; the edit applies to column 2.
+A001,,D-05 D-06,2,A001-C1,B1,P1,2026-08-20,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q3.r1,The pair is correctly denied under indicator 0.
+A003,,D-08,1,A003-C1,B1,P1,2026-08-20,practitioner,Z1005,,1,PAY,NONE,Indicator 9 does not support denial.
+A003,,D-08,2,A003-C1,B1,P1,2026-08-20,practitioner,Z1006,,1,PAY,NONE,No denial applies under indicator 9.
+A005,,D-05 D-06,1,A005-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,Column 1 remains payable.
+A005,,D-05 D-06,2,A005-C1,B1,P1,2026-11-05,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,Correct denial for indicator 0.
+A007,,D-08,1,A007-C1,B1,P1,2026-11-05,practitioner,Z1005,,1,PAY,NONE,Indicator 9 does not trigger denial.
+A007,,D-08,2,A007-C1,B1,P1,2026-11-05,practitioner,Z1006,,1,PAY,NONE,The line remains payable.
+A009,,D-05 D-06,1,A009-C1,B1,P1,2027-02-10,practitioner,Z1001,,1,PAY,NONE,Column 1 is payable.
+A009,,D-05 D-06,2,A009-C1,B1,P1,2027-02-10,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2027Q1.r1,Correct quarterly edit application.
+A011,,D-08,1,A011-C1,B1,P1,2027-02-10,practitioner,Z1005,,1,PAY,NONE,Indicator 9 does not deny.
+A011,,D-08,2,A011-C1,B1,P1,2027-02-10,practitioner,Z1006,,1,PAY,NONE,The line is payable.
+A013,,D-02,1,A013-C1,B1,P1,2026-11-05,outpatient,Z1001,,1,PAY,NONE,Column 1 remains payable.
+A013,,D-02,2,A013-C1,B1,P1,2026-11-05,outpatient,Z1002,59,1,PAY,BYPASS:PTP-OPH-Z1001-Z1002@2026Q4.r1,Modifier 59 bypasses this indicator 1 edit.
+A015,,D-02,1,A015-C1,B1,P1,2026-11-05,practitioner,Z3001,,1,PAY,NONE,The outpatient-only edit does not apply here.
+A015,,D-02,2,A015-C1,B1,P1,2026-11-05,practitioner,Z3002,,1,PAY,NONE,No practitioner edit applies.
+A017,yes,D-03,1,A017-C1,B1,P1,2026-11-05,dme,Z1001,,1,PAY,NONE,DME lines are not subject to this PTP edit.
+A017,yes,D-03,2,A017-C1,B1,P1,2026-11-05,dme,Z1002,,1,PAY,NONE,No PTP denial applies to this DME line.
+A018,,D-13,1,A018-C1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,NONE,Column 1 remains payable.
+A018,,D-13,2,A018-C1,B1,P1,2026-11-05,practitioner,Z1004,E1,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,E1 correctly bypasses the edit.
+A020,,D-06,1,A020-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,Column 1 remains payable.
+A020,,D-06,2,A020-C1,B1,P1,2026-11-05,practitioner,Z1002,E1,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,E1 cannot bypass indicator 0.
+A022,,D-13,1,A022-C1,B1,P1,2026-11-05,practitioner,Z1003,E2,1,PAY,NONE,Column 1 remains payable.
+A022,,D-13,2,A022-C1,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,E2 correctly bypasses the edit.
+A024,,D-13,1,A024-C1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,NONE,Column 1 remains payable.
+A024,,D-13,2,A024-C1,B1,P1,2026-11-05,practitioner,Z1004,E3,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,E3 correctly bypasses the edit.
+A026,,D-06,1,A026-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,Column 1 remains payable.
+A026,,D-06,2,A026-C1,B1,P1,2026-11-05,practitioner,Z1002,E3,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,E3 cannot bypass indicator 0.
+A028,,D-13,1,A028-C1,B1,P1,2026-11-05,practitioner,Z1003,E4,1,PAY,NONE,Column 1 remains payable.
+A028,,D-13,2,A028-C1,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,E4 correctly bypasses the edit.
+A030,,D-13,1,A030-C1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,NONE,Column 1 remains payable.
+A030,,D-13,2,A030-C1,B1,P1,2026-11-05,practitioner,Z1004,FA,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,FA correctly bypasses the edit.
+A032,,D-06,1,A032-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,Column 1 remains payable.
+A032,,D-06,2,A032-C1,B1,P1,2026-11-05,practitioner,Z1002,FA,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,FA cannot bypass indicator 0.
+A034,,D-13,1,A034-C1,B1,P1,2026-11-05,practitioner,Z1003,F1,1,PAY,NONE,Column 1 remains payable.
+A034,,D-13,2,A034-C1,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,F1 correctly bypasses the edit.
+A138,yes,D-12,1,A138-C1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,—,"Modifier 24 is on the E/M column two line, so the pair is bypassed."
+A138,yes,D-12,2,A138-C1,B1,P1,2026-11-05,practitioner,Y2001,24,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,Modifier 24 on the E/M line supports bypassing the edit.
+A139,yes,D-12,1,A139-C1,B1,P1,2026-11-05,practitioner,Y2002,24,1,PAY,—,Modifier 24 on the E/M column one line supports bypassing the edit.
+A139,yes,D-12,2,A139-C1,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,"The E/M line carries modifier 24, so the edit is bypassed."
+A140,yes,D-12,1,A140-C1,B1,P1,2026-11-05,practitioner,Z1018,24,1,PAY,—,Modifier 24 on a non-E/M line does not trigger a bypass.
+A140,yes,D-12,2,A140-C1,B1,P1,2026-11-05,practitioner,Y2001,,1,DENY,PTP:PTP-PRA-Z1018-Y2001@2026Q4.r1,The edit remains applicable because the modifier is on the non-E/M line.
+A141,yes,D-12,1,A141-C1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,—,Modifier 24 does not bypass the edit for these non-E/M lines.
+A141,yes,D-12,2,A141-C1,B1,P1,2026-11-05,practitioner,Z1004,24,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,The modifier does not qualify for bypass in this situation.
+A142,,D-06,1,A142-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,—,Modifier 24 cannot bypass an edit with indicator 0.
+A142,,D-06,2,A142-C1,B1,P1,2026-11-05,practitioner,Z1002,24,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,Indicator 0 means the edit cannot be bypassed.
+A143,yes,D-12,1,A143-C1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,—,"Modifier 25 is on the E/M column two line, supporting bypass."
+A143,yes,D-12,2,A143-C1,B1,P1,2026-11-05,practitioner,Y2001,25,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,"The E/M line carries modifier 25, so the pair is bypassed."
+A144,yes,D-12,1,A144-C1,B1,P1,2026-11-05,practitioner,Y2002,25,1,PAY,—,Modifier 25 on the E/M column one line supports bypass.
+A144,yes,D-12,2,A144-C1,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,"The E/M line carries modifier 25, so the edit is bypassed."
+A145,yes,D-12,1,A145-C1,B1,P1,2026-11-05,practitioner,Z1018,25,1,PAY,—,Modifier 25 on a non-E/M line does not qualify for bypass.
+A145,yes,D-12,2,A145-C1,B1,P1,2026-11-05,practitioner,Y2001,,1,DENY,PTP:PTP-PRA-Z1018-Y2001@2026Q4.r1,"The modifier is on the non-E/M line, so the edit remains."
+A146,yes,D-12,1,A146-C1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,—,Modifier 25 does not bypass the edit on these non-E/M lines.
+A146,yes,D-12,2,A146-C1,B1,P1,2026-11-05,practitioner,Z1004,25,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,The modifier does not qualify for bypass here.
+A147,,D-06,1,A147-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,—,Modifier 25 cannot bypass an edit with indicator 0.
+A147,,D-06,2,A147-C1,B1,P1,2026-11-05,practitioner,Z1002,25,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,Indicator 0 prevents bypass.
+A148,yes,D-12,1,A148-C1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,—,"Modifier 27 is on the E/M column two line, supporting bypass."
+A148,yes,D-12,2,A148-C1,B1,P1,2026-11-05,practitioner,Y2001,27,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,"The E/M line carries modifier 27, so the pair is bypassed."
+A149,yes,D-12,1,A149-C1,B1,P1,2026-11-05,practitioner,Y2002,27,1,PAY,—,Modifier 27 on the E/M column one line supports bypass.
+A149,yes,D-12,2,A149-C1,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,"The E/M line carries modifier 27, so the edit is bypassed."
+A150,yes,D-12,1,A150-C1,B1,P1,2026-11-05,practitioner,Z1018,27,1,PAY,—,Modifier 27 on a non-E/M line does not qualify for bypass.
+A150,yes,D-12,2,A150-C1,B1,P1,2026-11-05,practitioner,Y2001,,1,DENY,PTP:PTP-PRA-Z1018-Y2001@2026Q4.r1,"The modifier is on the non-E/M line, so the edit remains."
+A151,yes,D-12,1,A151-C1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,—,Modifier 27 does not bypass the edit on these non-E/M lines.
+A151,yes,D-12,2,A151-C1,B1,P1,2026-11-05,practitioner,Z1004,27,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,The modifier does not qualify for bypass here.
+A152,,D-06,1,A152-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,—,Modifier 27 cannot bypass an edit with indicator 0.
+A152,,D-06,2,A152-C1,B1,P1,2026-11-05,practitioner,Z1002,27,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,Indicator 0 prevents bypass.
+A153,yes,D-12,1,A153-C1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,—,"Modifier 57 is on the E/M column two line, supporting bypass."
+A153,yes,D-12,2,A153-C1,B1,P1,2026-11-05,practitioner,Y2001,57,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,"The E/M line carries modifier 57, so the pair is bypassed."
+A154,yes,D-12,1,A154-C1,B1,P1,2026-11-05,practitioner,Y2002,57,1,PAY,—,Modifier 57 on the E/M column one line supports bypass.
+A154,yes,D-12,2,A154-C1,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,"The E/M line carries modifier 57, so the edit is bypassed."
+A155,yes,D-12,1,A155-C1,B1,P1,2026-11-05,practitioner,Z1018,57,1,PAY,—,Modifier 57 on a non-E/M line does not qualify for bypass.
+A155,yes,D-12,2,A155-C1,B1,P1,2026-11-05,practitioner,Y2001,,1,DENY,PTP:PTP-PRA-Z1018-Y2001@2026Q4.r1,"The modifier is on the non-E/M line, so the edit remains."
+A156,yes,D-12,1,A156-C1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,—,Modifier 57 on these non-E/M lines does not qualify for bypass.
+A156,yes,D-12,2,A156-C1,B1,P1,2026-11-05,practitioner,Z1004,57,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,The modifier does not qualify for bypass here.

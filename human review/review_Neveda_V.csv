@@ -1,0 +1,104 @@
+case_id,shared,decisions,line_no,claim_id,beneficiary,provider,dos,source,code,modifiers,units,my_disposition,my_edits,comment
+A140,yes,D-12,1,A140-C1,B1,P1,2026-11-05,practitioner,Z1018,24,1,PAY,NONE,Modifier 24 applied; visit edit bypass assumed.
+A140,yes,D-12,2,A140-C1,B1,P1,2026-11-05,practitioner,Y2001,,1,PAY,NONE,Companion line remains payable under assumed bypass.
+A145,yes,D-12,1,A145-C1,B1,P1,2026-11-05,practitioner,Z1018,25,1,PAY,NONE,Modifier 25 applied; visit edit bypass assumed.
+A145,yes,D-12,2,A145-C1,B1,P1,2026-11-05,practitioner,Y2001,,1,PAY,NONE,Companion line remains payable under assumed bypass.
+A150,yes,D-12,1,A150-C1,B1,P1,2026-11-05,practitioner,Z1018,27,1,PAY,NONE,Modifier 27 applied; visit edit bypass assumed.
+A150,yes,D-12,2,A150-C1,B1,P1,2026-11-05,practitioner,Y2001,,1,PAY,NONE,Companion line remains payable under assumed bypass.
+A155,yes,D-12,1,A155-C1,B1,P1,2026-11-05,practitioner,Z1018,57,1,PAY,NONE,Modifier 57 applied; visit edit bypass assumed.
+A155,yes,D-12,2,A155-C1,B1,P1,2026-11-05,practitioner,Y2001,,1,PAY,NONE,Companion line remains payable under assumed bypass.
+A213,yes,D-13 D-12,1,A213-C1,B1,P1,2026-11-05,practitioner,Z1018,LT,1,PAY,NONE,LT indicates the same anatomical side.
+A213,yes,D-13 D-12,2,A213-C1,B1,P1,2026-11-05,practitioner,Y2001,LT 24,1,DENY,D-13,Same-side modifier does not independently establish bypass.
+A214,yes,D-13 D-12,1,A214-C1,B1,P1,2026-11-05,practitioner,Z1003,LT,1,PAY,NONE,First procedure is payable.
+A214,yes,D-13 D-12,2,A214-C1,B1,P1,2026-11-05,practitioner,Z1004,LT 24,1,DENY,D-13,Same-side procedures require appropriate bypass support.
+A252,yes,D-16,1,A252-C1,B1,P1,2026-11-05,practitioner,Z1015,,1,PAY,NONE,Initial line in denied-chain scenario.
+A252,yes,D-16,2,A252-C1,B1,P1,2026-11-05,practitioner,Z1016,,1,DENY,D-16,Edit applies to the second line.
+A252,yes,D-16,3,A252-C1,B1,P1,2026-11-05,practitioner,Z1017,,1,DENY,D-16,Downstream line affected by the denial chain.
+A253,yes,D-16,1,A253-C1,B1,P1,2026-11-05,practitioner,Z1015,,1,PAY,NONE,Initial line in chain.
+A253,yes,D-16,2,A253-C1,B1,P1,2026-11-05,practitioner,Z1016,,1,DENY,D-16,Edit applies to the second line.
+A253,yes,D-16,3,A253-C1,B1,P1,2026-11-05,practitioner,Z1017,,1,DENY,D-16,Downstream line affected by the chain.
+A253,yes,D-16,4,A253-C1,B1,P1,2026-11-05,practitioner,Z1028,,1,DENY,D-16,Additional downstream line in the chain.
+A017,yes,D-03,1,A017-C1,B1,P1,2026-11-05,dme,Z1001,,1,PAY,NONE,DME first line payable under assumed rule.
+A017,yes,D-03,2,A017-C1,B1,P1,2026-11-05,dme,Z1002,,1,DENY,D-03,DME edit applies to the second line.
+A316,yes,D-16,1,A316-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,First line has lower units.
+A316,yes,D-16,2,A316-C1,B1,P1,2026-11-05,practitioner,Z1002,,2,DENY,D-16,Higher units trigger the assumed edit.
+A002,,D-07,1,A002-C1,B1,P1,2026-08-20,practitioner,Z1003,,1,PAY,NONE,First procedure is payable.
+A002,,D-07,2,A002-C1,B1,P1,2026-08-20,practitioner,Z1004,,1,DENY,D-07,Companion procedure triggers edit.
+A004,,D-08,1,A004-C1,B1,P1,2026-08-20,practitioner,Z1005,,1,PAY,NONE,First procedure is payable.
+A004,,D-08,2,A004-C1,B1,P1,2026-08-20,practitioner,Z1006,59,1,PAY,NONE,Modifier 59 supports bypass.
+A010,,D-07,1,A010-C1,B1,P1,2027-02-10,practitioner,Z1003,,1,PAY,NONE,First procedure is payable.
+A010,,D-07,2,A010-C1,B1,P1,2027-02-10,practitioner,Z1004,,1,DENY,D-07,Edit applies to the companion procedure.
+A014,,D-02,1,A014-C1,B1,P1,2026-11-05,outpatient,Z3001,,1,PAY,NONE,First outpatient procedure is payable.
+A014,,D-02,2,A014-C1,B1,P1,2026-11-05,outpatient,Z3002,,1,DENY,D-02,Outpatient edit applies.
+A016,,D-02,1,A016-C1,B1,P1,2026-11-05,outpatient,Z1013,,1,PAY,NONE,First outpatient procedure is payable.
+A016,,D-02,2,A016-C1,B1,P1,2026-11-05,outpatient,Z1014,,1,DENY,D-02,Outpatient edit applies.
+A023,,D-06,1,A023-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,First procedure is payable.
+A023,,D-06,2,A023-C1,B1,P1,2026-11-05,practitioner,Z1002,E2,1,DENY,D-06,Modifier E2 does not establish bypass.
+A111,,D-11,1,A111-C1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,NONE,First procedure is payable.
+A111,,D-11,2,A111-C1,B1,P1,2026-11-05,practitioner,Z1004,59,1,PAY,NONE,Modifier 59 supports bypass.
+A113,,D-06,1,A113-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,First procedure is payable.
+A113,,D-06,2,A113-C1,B1,P1,2026-11-05,practitioner,Z1002,59,1,PAY,NONE,Modifier 59 supports bypass.
+A159,,D-10,1,A159-C1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,NONE,First procedure is payable.
+A159,,D-10,2,A159-C1,B1,P1,2026-11-05,practitioner,Z1004,76,1,DENY,D-10,Modifier 76 does not establish bypass.
+A167,,D-13,1,A167-C1,B1,P1,2026-11-05,practitioner,Z1003,F1,1,PAY,NONE,First procedure is payable.
+A167,,D-13,2,A167-C1,B1,P1,2026-11-05,practitioner,Z1004,F2,1,DENY,D-13,Distinct modifiers F1/F2 do not establish bypass.
+A173,,D-13,1,A173-C1,B1,P1,2026-11-05,practitioner,Z1003,E2,1,PAY,NONE,First procedure is payable.
+A173,,D-13,2,A173-C1,B1,P1,2026-11-05,practitioner,Z1004,E2,1,DENY,D-13,Same modifier E2 does not establish bypass.
+A203,,D-13,1,A203-C1,B1,P1,2026-11-05,practitioner,Z1003,LT,1,PAY,NONE,First procedure is payable.
+A203,,D-13,2,A203-C1,B1,P1,2026-11-05,practitioner,Z1004,LT 59,1,PAY,NONE,Modifier 59 supports bypass.
+A221,,D-04,1,A221-C1,B1,P1,2026-08-14,practitioner,Z1007,,1,PAY,NONE,First procedure is payable.
+A221,,D-04,2,A221-C1,B1,P1,2026-08-14,practitioner,Z1008,,1,DENY,D-04,Effective-date edit applies.
+A223,,D-04,1,A223-C1,B1,P1,2026-08-16,practitioner,Z1007,,1,PAY,NONE,First procedure is payable.
+A223,,D-04,2,A223-C1,B1,P1,2026-08-16,practitioner,Z1008,,1,DENY,D-04,Effective-date edit applies.
+A225,,D-09,1,A225-C1,B1,P1,2026-11-15,practitioner,Z1009,,1,PAY,NONE,First procedure is payable.
+A225,,D-09,2,A225-C1,B1,P1,2026-11-15,practitioner,Z1010,,1,DENY,D-09,Date boundary requires edit.
+A227,,D-09,1,A227-C1,B1,P1,2026-07-01,practitioner,Z1020,,1,PAY,NONE,First procedure is payable.
+A227,,D-09,2,A227-C1,B1,P1,2026-07-01,practitioner,Z1021,,1,DENY,D-09,Date boundary edit applies.
+A229,,D-09,1,A229-C1,B1,P1,2026-10-01,practitioner,Z1020,,1,PAY,NONE,First procedure is payable.
+A229,,D-09,2,A229-C1,B1,P1,2026-10-01,practitioner,Z1021,,1,DENY,D-09,Date boundary edit applies.
+A231,,D-08,1,A231-C1,B1,P1,2026-08-01,practitioner,Z1026,,1,PAY,NONE,First procedure is payable.
+A231,,D-08,2,A231-C1,B1,P1,2026-08-01,practitioner,Z1027,,1,DENY,D-08,Edit applies to companion procedure.
+A233,,D-01,1,A233-C1,B1,P1,2026-09-30,practitioner,Z1011,,1,PAY,NONE,First procedure is payable.
+A233,,D-01,2,A233-C1,B1,P1,2026-09-30,practitioner,Z1012,,1,DENY,D-01,Edit applies to companion procedure.
+A239,,D-01,1,A239-C1,B1,P1,2026-09-30,practitioner,Z1013,,1,PAY,NONE,First procedure is payable.
+A239,,D-01,2,A239-C1,B1,P1,2026-09-30,practitioner,Z1014,59,1,PAY,NONE,Modifier 59 supports bypass.
+A243,,D-15,1,X1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,First claim line is payable.
+A243,,D-15,2,X2,B1,P1,2026-11-05,practitioner,Z1002,,1,DENY,D-15,Different claim identifier affects matching.
+A245,,D-15,1,A245-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,First beneficiary line is payable.
+A245,,D-15,2,A245-C1,B2,P1,2026-11-05,practitioner,Z1002,,1,DENY,D-15,Different beneficiary prevents same-claim matching.
+A251,,D-05,1,A251-C1,B1,P1,2026-11-05,practitioner,Z1002,,1,PAY,NONE,First procedure is payable.
+A251,,D-05,2,A251-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,DENY,D-05,Procedure ordering triggers edit.
+A259,,D-17,1,S1,B1,P1,2026-11-05,practitioner,Z4001,,2,PAY,NONE,First service line is payable.
+A259,,D-17,2,S2,B1,P1,2026-11-05,practitioner,Z4001,59,1,PAY,NONE,Modifier 59 supports bypass.
+A263,,D-18,1,S1,B1,P1,2026-11-05,practitioner,Z4002,,2,PAY,NONE,First service line is payable.
+A263,,D-18,2,S2,B1,P1,2026-11-05,practitioner,Z4002,59,1,PAY,NONE,Modifier 59 supports bypass.
+A267,,D-18,1,A267-C1,B1,P1,2026-11-05,practitioner,Z4003,,4,DENY,D-18,Units exceed assumed limit.
+A285,,D-18,1,S1,B1,P1,2026-11-05,outpatient,Z4002,,6,PAY,NONE,First outpatient service is payable.
+A285,,D-18,2,S2,B1,P1,2026-11-05,outpatient,Z4002,59,1,PAY,NONE,Modifier 59 supports bypass.
+A297,,D-18,1,S1,B1,P1,2026-11-05,dme,Z5002,,3,PAY,NONE,First DME service is payable.
+A297,,D-18,2,S2,B1,P1,2026-11-05,dme,Z5002,59,1,PAY,NONE,Modifier 59 supports bypass.
+A307,,D-17,1,A307-C1,B1,P1,2026-11-05,practitioner,Z4001,,1,PAY,NONE,Lower units are payable.
+A307,,D-17,2,A307-C1,B1,P1,2026-11-05,practitioner,Z4001,,3,DENY,D-17,Units exceed the assumed limit.
+A313,,D-01,1,A313-C1,B1,P1,2026-10-01,practitioner,Z4005,,2,DENY,D-01,Date boundary triggers edit.
+A318,,D-16,1,A318-C1,B1,P1,2026-11-05,practitioner,Z1003,,6,DENY,D-16,Units exceed assumed threshold.
+A318,,D-16,2,A318-C1,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,NONE,Companion line remains payable.
+A320,,D-16 D-17 D-24,1,A320-C1,B1,P1,2026-11-05,practitioner,Z1029,,3,DENY,D-16,Units exceed assumed limit.
+A320,,D-16 D-17 D-24,2,A320-C1,B1,P1,2026-11-05,practitioner,Z1029,,1,PAY,NONE,Lower-unit line is payable.
+A320,,D-16 D-17 D-24,3,A320-C1,B1,P1,2026-11-05,practitioner,Z1030,,1,DENY,D-24,Downstream edit applies.
+A322,,D-16,1,A322-C1,B1,P1,2026-11-05,practitioner,Z1029,,3,DENY,D-16,Units exceed assumed threshold.
+A322,,D-16,2,A322-C1,B1,P1,2026-11-05,practitioner,Z1030,59,1,PAY,NONE,Modifier 59 supports bypass.
+A324,,D-29 D-16 D-11,1,A324-C1,B1,P1,2026-11-05,practitioner,Z1031,,1,PAY,NONE,First procedure is payable.
+A324,,D-29 D-16 D-11,2,A324-C1,B1,P1,2026-11-05,practitioner,Z1032,59,1,PAY,NONE,Modifier 59 supports bypass.
+A324,,D-29 D-16 D-11,3,A324-C1,B1,P1,2026-11-05,practitioner,Z1033,,1,DENY,D-11,Remaining line triggers edit.
+A326,,D-29,1,A326-C1,B1,P1,2026-11-05,practitioner,Z1031,,1,PAY,NONE,First procedure is payable.
+A326,,D-29,2,A326-C1,B1,P1,2026-11-05,practitioner,Z1032,,1,DENY,D-29,Edit applies to companion procedure.
+C010,,D-20,1,C010-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,Valid date on first line.
+C010,,D-20,2,C010-C1,B1,P1,2026-02-30,practitioner,Z1002,,1,NOT_EVALUABLE,NONE,Invalid calendar date.
+C022,,D-20,1,C022-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,First line has valid code.
+C022,,D-20,2,C022-C1,B1,P1,2026-11-05,practitioner,,,1,NOT_EVALUABLE,NONE,Missing procedure code.
+C026,,D-20,1,C026-C1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,NONE,First procedure is payable.
+C026,,D-20,2,C026-C1,B1,P1,2026-11-05,practitioner,Z1002,59 XE XS LT RT,1,PAY,NONE,Modifier combination may support bypass; confirm CMS rule.
+C034,,D-21,1,C034-C1,B1,P1,2026-11-05,practitioner,Z1001,,0,NOT_EVALUABLE,NONE,Zero units are invalid.
+C034,,D-21,2,C034-C1,B1,P1,2026-11-05,practitioner,Z1002,,1,PAY,NONE,Valid units on second line.
+C044,,D-10,1,C044-C1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,NONE,First procedure is payable.
+C044,,D-10,2,C044-C1,B1,P1,2026-11-05,practitioner,Z1004,76 59,1,PAY,NONE,Modifiers 76 and 59 support bypass under assumed rules.

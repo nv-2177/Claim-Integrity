@@ -2,7 +2,7 @@
 
 All codes are made up (Z = procedure, Y = evaluation and management). Every expected
 outcome is stated by hand in this file from DATA.md; nothing here matches claims.
-A reviewer's name is kept on regeneration only while the case is unchanged.
+A reviewer's name (and the author label that goes with the review) is kept on regeneration only while the case is unchanged.
 
 Usage: python make_cases.py [output_dir]
 """
@@ -429,10 +429,10 @@ def write(out: Path) -> None:
                 signed.get(r["case_id"], {"rows": []})["rows"].append(r)
     for rows in cases:
         old = signed.get(rows[0]["case_id"])
-        strip = lambda rs: [{k: str(v) for k, v in r.items() if k != "reviewer"} for r in rs]
+        strip = lambda rs: [{k: str(v) for k, v in r.items() if k not in ("reviewer", "author")} for r in rs]
         if old and strip(old["rows"]) == strip(rows):
-            for r in rows:
-                r["reviewer"] = old["reviewer"]
+            for r, kept in zip(rows, old["rows"]):
+                r["reviewer"], r["author"] = old["reviewer"], kept["author"]
     for name, fields, data in (("gold_cases.csv", FIELDS, [r for c in cases for r in c]),
                                ("sample_ptp.csv", None, ptp_rows()),
                                ("sample_mue.csv", None, mue_rows())):

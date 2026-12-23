@@ -1,72 +1,72 @@
 case_id,set,title,decisions,line_no,claim_id,line_id,beneficiary,provider,dos,source,code,modifiers,units,expected_disposition,expected_edits,expected_reason,author,reviewer
-A001,A,"indicator 0 denies, 2026Q3",D-05 D-06,1,A001-C1,1,B1,P1,2026-08-20,practitioner,Z1001,,1,PAY,,,ai-draft,
-A001,A,"indicator 0 denies, 2026Q3",D-05 D-06,2,A001-C1,2,B1,P1,2026-08-20,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q3.r1,,ai-draft,
-A002,A,"indicator 1 denies without modifier, 2026Q3",D-07,1,A002-C1,1,B1,P1,2026-08-20,practitioner,Z1003,,1,PAY,,,ai-draft,
-A002,A,"indicator 1 denies without modifier, 2026Q3",D-07,2,A002-C1,2,B1,P1,2026-08-20,practitioner,Z1004,,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q3.r1,,ai-draft,
-A003,A,"indicator 9 never denies, 2026Q3",D-08,1,A003-C1,1,B1,P1,2026-08-20,practitioner,Z1005,,1,PAY,,,ai-draft,
-A003,A,"indicator 9 never denies, 2026Q3",D-08,2,A003-C1,2,B1,P1,2026-08-20,practitioner,Z1006,,1,PAY,,,ai-draft,
-A004,A,"indicator 9 with 59 is neither denial nor bypass, 2026Q3",D-08,1,A004-C1,1,B1,P1,2026-08-20,practitioner,Z1005,,1,PAY,,,ai-draft,
-A004,A,"indicator 9 with 59 is neither denial nor bypass, 2026Q3",D-08,2,A004-C1,2,B1,P1,2026-08-20,practitioner,Z1006,59,1,PAY,,,ai-draft,
-A005,A,"indicator 0 denies, 2026Q4",D-05 D-06,1,A005-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
-A005,A,"indicator 0 denies, 2026Q4",D-05 D-06,2,A005-C1,2,B1,P1,2026-11-05,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
+A001,A,"indicator 0 denies, 2026Q3",D-05 D-06,1,A001-C1,1,B1,P1,2026-08-20,practitioner,Z1001,,1,PAY,,,ai,Dharani R V
+A001,A,"indicator 0 denies, 2026Q3",D-05 D-06,2,A001-C1,2,B1,P1,2026-08-20,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q3.r1,,ai,Dharani R V
+A002,A,"indicator 1 denies without modifier, 2026Q3",D-07,1,A002-C1,1,B1,P1,2026-08-20,practitioner,Z1003,,1,PAY,,,ai,Neveda V
+A002,A,"indicator 1 denies without modifier, 2026Q3",D-07,2,A002-C1,2,B1,P1,2026-08-20,practitioner,Z1004,,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q3.r1,,ai,Neveda V
+A003,A,"indicator 9 never denies, 2026Q3",D-08,1,A003-C1,1,B1,P1,2026-08-20,practitioner,Z1005,,1,PAY,,,ai,Dharani R V
+A003,A,"indicator 9 never denies, 2026Q3",D-08,2,A003-C1,2,B1,P1,2026-08-20,practitioner,Z1006,,1,PAY,,,ai,Dharani R V
+A004,A,"indicator 9 with 59 is neither denial nor bypass, 2026Q3",D-08,1,A004-C1,1,B1,P1,2026-08-20,practitioner,Z1005,,1,PAY,,,ai,Neveda V
+A004,A,"indicator 9 with 59 is neither denial nor bypass, 2026Q3",D-08,2,A004-C1,2,B1,P1,2026-08-20,practitioner,Z1006,59,1,PAY,,,ai,Neveda V
+A005,A,"indicator 0 denies, 2026Q4",D-05 D-06,1,A005-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai,Dharani R V
+A005,A,"indicator 0 denies, 2026Q4",D-05 D-06,2,A005-C1,2,B1,P1,2026-11-05,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai,Dharani R V
 A006,A,"indicator 1 denies without modifier, 2026Q4",D-07,1,A006-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
 A006,A,"indicator 1 denies without modifier, 2026Q4",D-07,2,A006-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A007,A,"indicator 9 never denies, 2026Q4",D-08,1,A007-C1,1,B1,P1,2026-11-05,practitioner,Z1005,,1,PAY,,,ai-draft,
-A007,A,"indicator 9 never denies, 2026Q4",D-08,2,A007-C1,2,B1,P1,2026-11-05,practitioner,Z1006,,1,PAY,,,ai-draft,
+A007,A,"indicator 9 never denies, 2026Q4",D-08,1,A007-C1,1,B1,P1,2026-11-05,practitioner,Z1005,,1,PAY,,,ai,Dharani R V
+A007,A,"indicator 9 never denies, 2026Q4",D-08,2,A007-C1,2,B1,P1,2026-11-05,practitioner,Z1006,,1,PAY,,,ai,Dharani R V
 A008,A,"indicator 9 with 59 is neither denial nor bypass, 2026Q4",D-08,1,A008-C1,1,B1,P1,2026-11-05,practitioner,Z1005,,1,PAY,,,ai-draft,
 A008,A,"indicator 9 with 59 is neither denial nor bypass, 2026Q4",D-08,2,A008-C1,2,B1,P1,2026-11-05,practitioner,Z1006,59,1,PAY,,,ai-draft,
-A009,A,"indicator 0 denies, 2027Q1",D-05 D-06,1,A009-C1,1,B1,P1,2027-02-10,practitioner,Z1001,,1,PAY,,,ai-draft,
-A009,A,"indicator 0 denies, 2027Q1",D-05 D-06,2,A009-C1,2,B1,P1,2027-02-10,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2027Q1.r1,,ai-draft,
-A010,A,"indicator 1 denies without modifier, 2027Q1",D-07,1,A010-C1,1,B1,P1,2027-02-10,practitioner,Z1003,,1,PAY,,,ai-draft,
-A010,A,"indicator 1 denies without modifier, 2027Q1",D-07,2,A010-C1,2,B1,P1,2027-02-10,practitioner,Z1004,,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2027Q1.r1,,ai-draft,
-A011,A,"indicator 9 never denies, 2027Q1",D-08,1,A011-C1,1,B1,P1,2027-02-10,practitioner,Z1005,,1,PAY,,,ai-draft,
-A011,A,"indicator 9 never denies, 2027Q1",D-08,2,A011-C1,2,B1,P1,2027-02-10,practitioner,Z1006,,1,PAY,,,ai-draft,
+A009,A,"indicator 0 denies, 2027Q1",D-05 D-06,1,A009-C1,1,B1,P1,2027-02-10,practitioner,Z1001,,1,PAY,,,ai,Dharani R V
+A009,A,"indicator 0 denies, 2027Q1",D-05 D-06,2,A009-C1,2,B1,P1,2027-02-10,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2027Q1.r1,,ai,Dharani R V
+A010,A,"indicator 1 denies without modifier, 2027Q1",D-07,1,A010-C1,1,B1,P1,2027-02-10,practitioner,Z1003,,1,PAY,,,ai,Neveda V
+A010,A,"indicator 1 denies without modifier, 2027Q1",D-07,2,A010-C1,2,B1,P1,2027-02-10,practitioner,Z1004,,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2027Q1.r1,,ai,Neveda V
+A011,A,"indicator 9 never denies, 2027Q1",D-08,1,A011-C1,1,B1,P1,2027-02-10,practitioner,Z1005,,1,PAY,,,ai,Dharani R V
+A011,A,"indicator 9 never denies, 2027Q1",D-08,2,A011-C1,2,B1,P1,2027-02-10,practitioner,Z1006,,1,PAY,,,ai,Dharani R V
 A012,A,"indicator 9 with 59 is neither denial nor bypass, 2027Q1",D-08,1,A012-C1,1,B1,P1,2027-02-10,practitioner,Z1005,,1,PAY,,,ai-draft,
 A012,A,"indicator 9 with 59 is neither denial nor bypass, 2027Q1",D-08,2,A012-C1,2,B1,P1,2027-02-10,practitioner,Z1006,59,1,PAY,,,ai-draft,
-A013,A,same pair is indicator 1 in outpatient table,D-02,1,A013-C1,1,B1,P1,2026-11-05,outpatient,Z1001,,1,PAY,,,ai-draft,
-A013,A,same pair is indicator 1 in outpatient table,D-02,2,A013-C1,2,B1,P1,2026-11-05,outpatient,Z1002,59,1,PAY,BYPASS:PTP-OPH-Z1001-Z1002@2026Q4.r1,,ai-draft,
-A014,A,outpatient pair denies,D-02,1,A014-C1,1,B1,P1,2026-11-05,outpatient,Z3001,,1,PAY,,,ai-draft,
-A014,A,outpatient pair denies,D-02,2,A014-C1,2,B1,P1,2026-11-05,outpatient,Z3002,,1,DENY,PTP:PTP-OPH-Z3001-Z3002@2026Q4.r1,,ai-draft,
-A015,A,outpatient-only pair ignored for practitioner,D-02,1,A015-C1,1,B1,P1,2026-11-05,practitioner,Z3001,,1,PAY,,,ai-draft,
-A015,A,outpatient-only pair ignored for practitioner,D-02,2,A015-C1,2,B1,P1,2026-11-05,practitioner,Z3002,,1,PAY,,,ai-draft,
+A013,A,same pair is indicator 1 in outpatient table,D-02,1,A013-C1,1,B1,P1,2026-11-05,outpatient,Z1001,,1,PAY,,,ai,Dharani R V
+A013,A,same pair is indicator 1 in outpatient table,D-02,2,A013-C1,2,B1,P1,2026-11-05,outpatient,Z1002,59,1,PAY,BYPASS:PTP-OPH-Z1001-Z1002@2026Q4.r1,,ai,Dharani R V
+A014,A,outpatient pair denies,D-02,1,A014-C1,1,B1,P1,2026-11-05,outpatient,Z3001,,1,PAY,,,ai,Neveda V
+A014,A,outpatient pair denies,D-02,2,A014-C1,2,B1,P1,2026-11-05,outpatient,Z3002,,1,DENY,PTP:PTP-OPH-Z3001-Z3002@2026Q4.r1,,ai,Neveda V
+A015,A,outpatient-only pair ignored for practitioner,D-02,1,A015-C1,1,B1,P1,2026-11-05,practitioner,Z3001,,1,PAY,,,ai,Dharani R V
+A015,A,outpatient-only pair ignored for practitioner,D-02,2,A015-C1,2,B1,P1,2026-11-05,practitioner,Z3002,,1,PAY,,,ai,Dharani R V
 A016,A,practitioner-only pair ignored for outpatient,D-02,1,A016-C1,1,B1,P1,2026-11-05,outpatient,Z1013,,1,PAY,,,ai-draft,
 A016,A,practitioner-only pair ignored for outpatient,D-02,2,A016-C1,2,B1,P1,2026-11-05,outpatient,Z1014,,1,PAY,,,ai-draft,
 A017,A,DME lines get no PTP edit,D-03,1,A017-C1,1,B1,P1,2026-11-05,dme,Z1001,,1,PAY,,,ai-draft,
 A017,A,DME lines get no PTP edit,D-03,2,A017-C1,2,B1,P1,2026-11-05,dme,Z1002,,1,PAY,,,ai-draft,
-A018,A,E1 on column two bypasses,D-13,1,A018-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
-A018,A,E1 on column two bypasses,D-13,2,A018-C1,2,B1,P1,2026-11-05,practitioner,Z1004,E1,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+A018,A,E1 on column two bypasses,D-13,1,A018-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai,Dharani R V
+A018,A,E1 on column two bypasses,D-13,2,A018-C1,2,B1,P1,2026-11-05,practitioner,Z1004,E1,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Dharani R V
 A019,A,E1 on column one bypasses,D-13,1,A019-C1,1,B1,P1,2026-11-05,practitioner,Z1003,E1,1,PAY,,,ai-draft,
 A019,A,E1 on column one bypasses,D-13,2,A019-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A020,A,E1 cannot bypass indicator 0,D-06,1,A020-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
-A020,A,E1 cannot bypass indicator 0,D-06,2,A020-C1,2,B1,P1,2026-11-05,practitioner,Z1002,E1,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
+A020,A,E1 cannot bypass indicator 0,D-06,1,A020-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai,Dharani R V
+A020,A,E1 cannot bypass indicator 0,D-06,2,A020-C1,2,B1,P1,2026-11-05,practitioner,Z1002,E1,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai,Dharani R V
 A021,A,E2 on column two bypasses,D-13,1,A021-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
 A021,A,E2 on column two bypasses,D-13,2,A021-C1,2,B1,P1,2026-11-05,practitioner,Z1004,E2,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A022,A,E2 on column one bypasses,D-13,1,A022-C1,1,B1,P1,2026-11-05,practitioner,Z1003,E2,1,PAY,,,ai-draft,
-A022,A,E2 on column one bypasses,D-13,2,A022-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A023,A,E2 cannot bypass indicator 0,D-06,1,A023-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
-A023,A,E2 cannot bypass indicator 0,D-06,2,A023-C1,2,B1,P1,2026-11-05,practitioner,Z1002,E2,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
-A024,A,E3 on column two bypasses,D-13,1,A024-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
-A024,A,E3 on column two bypasses,D-13,2,A024-C1,2,B1,P1,2026-11-05,practitioner,Z1004,E3,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+A022,A,E2 on column one bypasses,D-13,1,A022-C1,1,B1,P1,2026-11-05,practitioner,Z1003,E2,1,PAY,,,ai,Dharani R V
+A022,A,E2 on column one bypasses,D-13,2,A022-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Dharani R V
+A023,A,E2 cannot bypass indicator 0,D-06,1,A023-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai,Neveda V
+A023,A,E2 cannot bypass indicator 0,D-06,2,A023-C1,2,B1,P1,2026-11-05,practitioner,Z1002,E2,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai,Neveda V
+A024,A,E3 on column two bypasses,D-13,1,A024-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai,Dharani R V
+A024,A,E3 on column two bypasses,D-13,2,A024-C1,2,B1,P1,2026-11-05,practitioner,Z1004,E3,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Dharani R V
 A025,A,E3 on column one bypasses,D-13,1,A025-C1,1,B1,P1,2026-11-05,practitioner,Z1003,E3,1,PAY,,,ai-draft,
 A025,A,E3 on column one bypasses,D-13,2,A025-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A026,A,E3 cannot bypass indicator 0,D-06,1,A026-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
-A026,A,E3 cannot bypass indicator 0,D-06,2,A026-C1,2,B1,P1,2026-11-05,practitioner,Z1002,E3,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
+A026,A,E3 cannot bypass indicator 0,D-06,1,A026-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai,Dharani R V
+A026,A,E3 cannot bypass indicator 0,D-06,2,A026-C1,2,B1,P1,2026-11-05,practitioner,Z1002,E3,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai,Dharani R V
 A027,A,E4 on column two bypasses,D-13,1,A027-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
 A027,A,E4 on column two bypasses,D-13,2,A027-C1,2,B1,P1,2026-11-05,practitioner,Z1004,E4,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A028,A,E4 on column one bypasses,D-13,1,A028-C1,1,B1,P1,2026-11-05,practitioner,Z1003,E4,1,PAY,,,ai-draft,
-A028,A,E4 on column one bypasses,D-13,2,A028-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+A028,A,E4 on column one bypasses,D-13,1,A028-C1,1,B1,P1,2026-11-05,practitioner,Z1003,E4,1,PAY,,,ai,Dharani R V
+A028,A,E4 on column one bypasses,D-13,2,A028-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Dharani R V
 A029,A,E4 cannot bypass indicator 0,D-06,1,A029-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
 A029,A,E4 cannot bypass indicator 0,D-06,2,A029-C1,2,B1,P1,2026-11-05,practitioner,Z1002,E4,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
-A030,A,FA on column two bypasses,D-13,1,A030-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
-A030,A,FA on column two bypasses,D-13,2,A030-C1,2,B1,P1,2026-11-05,practitioner,Z1004,FA,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+A030,A,FA on column two bypasses,D-13,1,A030-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai,Dharani R V
+A030,A,FA on column two bypasses,D-13,2,A030-C1,2,B1,P1,2026-11-05,practitioner,Z1004,FA,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Dharani R V
 A031,A,FA on column one bypasses,D-13,1,A031-C1,1,B1,P1,2026-11-05,practitioner,Z1003,FA,1,PAY,,,ai-draft,
 A031,A,FA on column one bypasses,D-13,2,A031-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A032,A,FA cannot bypass indicator 0,D-06,1,A032-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
-A032,A,FA cannot bypass indicator 0,D-06,2,A032-C1,2,B1,P1,2026-11-05,practitioner,Z1002,FA,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
+A032,A,FA cannot bypass indicator 0,D-06,1,A032-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai,Dharani R V
+A032,A,FA cannot bypass indicator 0,D-06,2,A032-C1,2,B1,P1,2026-11-05,practitioner,Z1002,FA,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai,Dharani R V
 A033,A,F1 on column two bypasses,D-13,1,A033-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
 A033,A,F1 on column two bypasses,D-13,2,A033-C1,2,B1,P1,2026-11-05,practitioner,Z1004,F1,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A034,A,F1 on column one bypasses,D-13,1,A034-C1,1,B1,P1,2026-11-05,practitioner,Z1003,F1,1,PAY,,,ai-draft,
-A034,A,F1 on column one bypasses,D-13,2,A034-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+A034,A,F1 on column one bypasses,D-13,1,A034-C1,1,B1,P1,2026-11-05,practitioner,Z1003,F1,1,PAY,,,ai,Dharani R V
+A034,A,F1 on column one bypasses,D-13,2,A034-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Dharani R V
 A035,A,F1 cannot bypass indicator 0,D-06,1,A035-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
 A035,A,F1 cannot bypass indicator 0,D-06,2,A035-C1,2,B1,P1,2026-11-05,practitioner,Z1002,F1,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
 A036,A,F2 on column two bypasses,D-13,1,A036-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
@@ -219,8 +219,8 @@ A109,A,RI on column one bypasses,D-13,1,A109-C1,1,B1,P1,2026-11-05,practitioner,
 A109,A,RI on column one bypasses,D-13,2,A109-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
 A110,A,RI cannot bypass indicator 0,D-06,1,A110-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
 A110,A,RI cannot bypass indicator 0,D-06,2,A110-C1,2,B1,P1,2026-11-05,practitioner,Z1002,RI,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
-A111,A,59 on column two bypasses,D-11,1,A111-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
-A111,A,59 on column two bypasses,D-11,2,A111-C1,2,B1,P1,2026-11-05,practitioner,Z1004,59,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+A111,A,59 on column two bypasses,D-11,1,A111-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai,Neveda V
+A111,A,59 on column two bypasses,D-11,2,A111-C1,2,B1,P1,2026-11-05,practitioner,Z1004,59,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Neveda V
 A112,A,59 on column one bypasses,D-11,1,A112-C1,1,B1,P1,2026-11-05,practitioner,Z1003,59,1,PAY,,,ai-draft,
 A112,A,59 on column one bypasses,D-11,2,A112-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
 A113,A,59 cannot bypass indicator 0,D-06,1,A113-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
@@ -273,50 +273,50 @@ A136,A,91 on column one bypasses,D-14,1,A136-C1,1,B1,P1,2026-11-05,practitioner,
 A136,A,91 on column one bypasses,D-14,2,A136-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
 A137,A,91 cannot bypass indicator 0,D-06,1,A137-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
 A137,A,91 cannot bypass indicator 0,D-06,2,A137-C1,2,B1,P1,2026-11-05,practitioner,Z1002,91,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
-A138,A,24 on E/M column two bypasses,D-12,1,A138-C1,1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,,,ai-draft,
-A138,A,24 on E/M column two bypasses,D-12,2,A138-C1,2,B1,P1,2026-11-05,practitioner,Y2001,24,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai-draft,
-A139,A,24 on E/M column one bypasses,D-12,1,A139-C1,1,B1,P1,2026-11-05,practitioner,Y2002,24,1,PAY,,,ai-draft,
-A139,A,24 on E/M column one bypasses,D-12,2,A139-C1,2,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,,ai-draft,
+A138,A,24 on E/M column two bypasses,D-12,1,A138-C1,1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,,,ai,Dharani R V
+A138,A,24 on E/M column two bypasses,D-12,2,A138-C1,2,B1,P1,2026-11-05,practitioner,Y2001,24,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai,Dharani R V
+A139,A,24 on E/M column one bypasses,D-12,1,A139-C1,1,B1,P1,2026-11-05,practitioner,Y2002,24,1,PAY,,,ai,Dharani R V
+A139,A,24 on E/M column one bypasses,D-12,2,A139-C1,2,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,,ai,Dharani R V
 A140,A,24 on non-E/M column one of E/M pair does not bypass,D-12,1,A140-C1,1,B1,P1,2026-11-05,practitioner,Z1018,24,1,PAY,,,ai-draft,
 A140,A,24 on non-E/M column one of E/M pair does not bypass,D-12,2,A140-C1,2,B1,P1,2026-11-05,practitioner,Y2001,,1,DENY,PTP:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai-draft,
-A141,A,24 on non-E/M lines does not bypass,D-12,1,A141-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
-A141,A,24 on non-E/M lines does not bypass,D-12,2,A141-C1,2,B1,P1,2026-11-05,practitioner,Z1004,24,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A142,A,24 cannot bypass indicator 0,D-06,1,A142-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
-A142,A,24 cannot bypass indicator 0,D-06,2,A142-C1,2,B1,P1,2026-11-05,practitioner,Z1002,24,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
-A143,A,25 on E/M column two bypasses,D-12,1,A143-C1,1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,,,ai-draft,
-A143,A,25 on E/M column two bypasses,D-12,2,A143-C1,2,B1,P1,2026-11-05,practitioner,Y2001,25,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai-draft,
-A144,A,25 on E/M column one bypasses,D-12,1,A144-C1,1,B1,P1,2026-11-05,practitioner,Y2002,25,1,PAY,,,ai-draft,
-A144,A,25 on E/M column one bypasses,D-12,2,A144-C1,2,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,,ai-draft,
+A141,A,24 on non-E/M lines does not bypass,D-12,1,A141-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai,Dharani R V
+A141,A,24 on non-E/M lines does not bypass,D-12,2,A141-C1,2,B1,P1,2026-11-05,practitioner,Z1004,24,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Dharani R V
+A142,A,24 cannot bypass indicator 0,D-06,1,A142-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai,Dharani R V
+A142,A,24 cannot bypass indicator 0,D-06,2,A142-C1,2,B1,P1,2026-11-05,practitioner,Z1002,24,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai,Dharani R V
+A143,A,25 on E/M column two bypasses,D-12,1,A143-C1,1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,,,ai,Dharani R V
+A143,A,25 on E/M column two bypasses,D-12,2,A143-C1,2,B1,P1,2026-11-05,practitioner,Y2001,25,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai,Dharani R V
+A144,A,25 on E/M column one bypasses,D-12,1,A144-C1,1,B1,P1,2026-11-05,practitioner,Y2002,25,1,PAY,,,ai,Dharani R V
+A144,A,25 on E/M column one bypasses,D-12,2,A144-C1,2,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,,ai,Dharani R V
 A145,A,25 on non-E/M column one of E/M pair does not bypass,D-12,1,A145-C1,1,B1,P1,2026-11-05,practitioner,Z1018,25,1,PAY,,,ai-draft,
 A145,A,25 on non-E/M column one of E/M pair does not bypass,D-12,2,A145-C1,2,B1,P1,2026-11-05,practitioner,Y2001,,1,DENY,PTP:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai-draft,
-A146,A,25 on non-E/M lines does not bypass,D-12,1,A146-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
-A146,A,25 on non-E/M lines does not bypass,D-12,2,A146-C1,2,B1,P1,2026-11-05,practitioner,Z1004,25,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A147,A,25 cannot bypass indicator 0,D-06,1,A147-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
-A147,A,25 cannot bypass indicator 0,D-06,2,A147-C1,2,B1,P1,2026-11-05,practitioner,Z1002,25,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
-A148,A,27 on E/M column two bypasses,D-12,1,A148-C1,1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,,,ai-draft,
-A148,A,27 on E/M column two bypasses,D-12,2,A148-C1,2,B1,P1,2026-11-05,practitioner,Y2001,27,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai-draft,
-A149,A,27 on E/M column one bypasses,D-12,1,A149-C1,1,B1,P1,2026-11-05,practitioner,Y2002,27,1,PAY,,,ai-draft,
-A149,A,27 on E/M column one bypasses,D-12,2,A149-C1,2,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,,ai-draft,
+A146,A,25 on non-E/M lines does not bypass,D-12,1,A146-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai,Dharani R V
+A146,A,25 on non-E/M lines does not bypass,D-12,2,A146-C1,2,B1,P1,2026-11-05,practitioner,Z1004,25,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Dharani R V
+A147,A,25 cannot bypass indicator 0,D-06,1,A147-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai,Dharani R V
+A147,A,25 cannot bypass indicator 0,D-06,2,A147-C1,2,B1,P1,2026-11-05,practitioner,Z1002,25,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai,Dharani R V
+A148,A,27 on E/M column two bypasses,D-12,1,A148-C1,1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,,,ai,Dharani R V
+A148,A,27 on E/M column two bypasses,D-12,2,A148-C1,2,B1,P1,2026-11-05,practitioner,Y2001,27,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai,Dharani R V
+A149,A,27 on E/M column one bypasses,D-12,1,A149-C1,1,B1,P1,2026-11-05,practitioner,Y2002,27,1,PAY,,,ai,Dharani R V
+A149,A,27 on E/M column one bypasses,D-12,2,A149-C1,2,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,,ai,Dharani R V
 A150,A,27 on non-E/M column one of E/M pair does not bypass,D-12,1,A150-C1,1,B1,P1,2026-11-05,practitioner,Z1018,27,1,PAY,,,ai-draft,
 A150,A,27 on non-E/M column one of E/M pair does not bypass,D-12,2,A150-C1,2,B1,P1,2026-11-05,practitioner,Y2001,,1,DENY,PTP:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai-draft,
-A151,A,27 on non-E/M lines does not bypass,D-12,1,A151-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
-A151,A,27 on non-E/M lines does not bypass,D-12,2,A151-C1,2,B1,P1,2026-11-05,practitioner,Z1004,27,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A152,A,27 cannot bypass indicator 0,D-06,1,A152-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
-A152,A,27 cannot bypass indicator 0,D-06,2,A152-C1,2,B1,P1,2026-11-05,practitioner,Z1002,27,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
-A153,A,57 on E/M column two bypasses,D-12,1,A153-C1,1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,,,ai-draft,
-A153,A,57 on E/M column two bypasses,D-12,2,A153-C1,2,B1,P1,2026-11-05,practitioner,Y2001,57,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai-draft,
-A154,A,57 on E/M column one bypasses,D-12,1,A154-C1,1,B1,P1,2026-11-05,practitioner,Y2002,57,1,PAY,,,ai-draft,
-A154,A,57 on E/M column one bypasses,D-12,2,A154-C1,2,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,,ai-draft,
+A151,A,27 on non-E/M lines does not bypass,D-12,1,A151-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai,Dharani R V
+A151,A,27 on non-E/M lines does not bypass,D-12,2,A151-C1,2,B1,P1,2026-11-05,practitioner,Z1004,27,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Dharani R V
+A152,A,27 cannot bypass indicator 0,D-06,1,A152-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai,Dharani R V
+A152,A,27 cannot bypass indicator 0,D-06,2,A152-C1,2,B1,P1,2026-11-05,practitioner,Z1002,27,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai,Dharani R V
+A153,A,57 on E/M column two bypasses,D-12,1,A153-C1,1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,,,ai,Dharani R V
+A153,A,57 on E/M column two bypasses,D-12,2,A153-C1,2,B1,P1,2026-11-05,practitioner,Y2001,57,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai,Dharani R V
+A154,A,57 on E/M column one bypasses,D-12,1,A154-C1,1,B1,P1,2026-11-05,practitioner,Y2002,57,1,PAY,,,ai,Dharani R V
+A154,A,57 on E/M column one bypasses,D-12,2,A154-C1,2,B1,P1,2026-11-05,practitioner,Z1019,,1,PAY,BYPASS:PTP-PRA-Y2002-Z1019@2026Q4.r1,,ai,Dharani R V
 A155,A,57 on non-E/M column one of E/M pair does not bypass,D-12,1,A155-C1,1,B1,P1,2026-11-05,practitioner,Z1018,57,1,PAY,,,ai-draft,
 A155,A,57 on non-E/M column one of E/M pair does not bypass,D-12,2,A155-C1,2,B1,P1,2026-11-05,practitioner,Y2001,,1,DENY,PTP:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai-draft,
-A156,A,57 on non-E/M lines does not bypass,D-12,1,A156-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
-A156,A,57 on non-E/M lines does not bypass,D-12,2,A156-C1,2,B1,P1,2026-11-05,practitioner,Z1004,57,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+A156,A,57 on non-E/M lines does not bypass,D-12,1,A156-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai,Dharani R V
+A156,A,57 on non-E/M lines does not bypass,D-12,2,A156-C1,2,B1,P1,2026-11-05,practitioner,Z1004,57,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Dharani R V
 A157,A,57 cannot bypass indicator 0,D-06,1,A157-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
 A157,A,57 cannot bypass indicator 0,D-06,2,A157-C1,2,B1,P1,2026-11-05,practitioner,Z1002,57,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
 A158,A,22 does not bypass,D-10,1,A158-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
 A158,A,22 does not bypass,D-10,2,A158-C1,2,B1,P1,2026-11-05,practitioner,Z1004,22,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A159,A,76 does not bypass,D-10,1,A159-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
-A159,A,76 does not bypass,D-10,2,A159-C1,2,B1,P1,2026-11-05,practitioner,Z1004,76,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+A159,A,76 does not bypass,D-10,1,A159-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai,Neveda V
+A159,A,76 does not bypass,D-10,2,A159-C1,2,B1,P1,2026-11-05,practitioner,Z1004,76,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Neveda V
 A160,A,77 does not bypass,D-10,1,A160-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
 A160,A,77 does not bypass,D-10,2,A160-C1,2,B1,P1,2026-11-05,practitioner,Z1004,77,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
 A161,A,50 does not bypass,D-10,1,A161-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
@@ -343,8 +343,8 @@ A171,A,different sites FA/F5 bypass,D-13,1,A171-C1,1,B1,P1,2026-11-05,practition
 A171,A,different sites FA/F5 bypass,D-13,2,A171-C1,2,B1,P1,2026-11-05,practitioner,Z1004,F5,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
 A172,A,same site E1 on both lines denies,D-13,1,A172-C1,1,B1,P1,2026-11-05,practitioner,Z1003,E1,1,PAY,,,ai-draft,
 A172,A,same site E1 on both lines denies,D-13,2,A172-C1,2,B1,P1,2026-11-05,practitioner,Z1004,E1,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A173,A,same site E2 on both lines denies,D-13,1,A173-C1,1,B1,P1,2026-11-05,practitioner,Z1003,E2,1,PAY,,,ai-draft,
-A173,A,same site E2 on both lines denies,D-13,2,A173-C1,2,B1,P1,2026-11-05,practitioner,Z1004,E2,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+A173,A,same site E2 on both lines denies,D-13,1,A173-C1,1,B1,P1,2026-11-05,practitioner,Z1003,E2,1,PAY,,,ai,Neveda V
+A173,A,same site E2 on both lines denies,D-13,2,A173-C1,2,B1,P1,2026-11-05,practitioner,Z1004,E2,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Neveda V
 A174,A,same site E3 on both lines denies,D-13,1,A174-C1,1,B1,P1,2026-11-05,practitioner,Z1003,E3,1,PAY,,,ai-draft,
 A174,A,same site E3 on both lines denies,D-13,2,A174-C1,2,B1,P1,2026-11-05,practitioner,Z1004,E3,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
 A175,A,same site E4 on both lines denies,D-13,1,A175-C1,1,B1,P1,2026-11-05,practitioner,Z1003,E4,1,PAY,,,ai-draft,
@@ -403,8 +403,8 @@ A201,A,same site LM on both lines denies,D-13,1,A201-C1,1,B1,P1,2026-11-05,pract
 A201,A,same site LM on both lines denies,D-13,2,A201-C1,2,B1,P1,2026-11-05,practitioner,Z1004,LM,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
 A202,A,same site RI on both lines denies,D-13,1,A202-C1,1,B1,P1,2026-11-05,practitioner,Z1003,RI,1,PAY,,,ai-draft,
 A202,A,same site RI on both lines denies,D-13,2,A202-C1,2,B1,P1,2026-11-05,practitioner,Z1004,RI,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-A203,A,same site plus 59 bypasses,D-13,1,A203-C1,1,B1,P1,2026-11-05,practitioner,Z1003,LT,1,PAY,,,ai-draft,
-A203,A,same site plus 59 bypasses,D-13,2,A203-C1,2,B1,P1,2026-11-05,practitioner,Z1004,LT 59,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+A203,A,same site plus 59 bypasses,D-13,1,A203-C1,1,B1,P1,2026-11-05,practitioner,Z1003,LT,1,PAY,,,ai,Neveda V
+A203,A,same site plus 59 bypasses,D-13,2,A203-C1,2,B1,P1,2026-11-05,practitioner,Z1004,LT 59,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Neveda V
 A204,A,same site plus XE bypasses,D-13,1,A204-C1,1,B1,P1,2026-11-05,practitioner,Z1003,LT,1,PAY,,,ai-draft,
 A204,A,same site plus XE bypasses,D-13,2,A204-C1,2,B1,P1,2026-11-05,practitioner,Z1004,LT XE,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
 A205,A,same site plus XP bypasses,D-13,1,A205-C1,1,B1,P1,2026-11-05,practitioner,Z1003,LT,1,PAY,,,ai-draft,
@@ -425,8 +425,8 @@ A212,A,same site plus 76 still denies,D-13,1,A212-C1,1,B1,P1,2026-11-05,practiti
 A212,A,same site plus 76 still denies,D-13,2,A212-C1,2,B1,P1,2026-11-05,practitioner,Z1004,LT 76,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
 A213,A,same site plus 24 on the E/M line bypasses,D-13 D-12,1,A213-C1,1,B1,P1,2026-11-05,practitioner,Z1018,LT,1,PAY,,,ai-draft,
 A213,A,same site plus 24 on the E/M line bypasses,D-13 D-12,2,A213-C1,2,B1,P1,2026-11-05,practitioner,Y2001,LT 24,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai-draft,
-A214,A,same site plus 24 on a non-E/M line denies,D-13 D-12,1,A214-C1,1,B1,P1,2026-11-05,practitioner,Z1003,LT,1,PAY,,,ai-draft,
-A214,A,same site plus 24 on a non-E/M line denies,D-13 D-12,2,A214-C1,2,B1,P1,2026-11-05,practitioner,Z1004,LT 24,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+A214,A,same site plus 24 on a non-E/M line denies,D-13 D-12,1,A214-C1,1,B1,P1,2026-11-05,practitioner,Z1003,LT,1,PAY,,,ai,Neveda V
+A214,A,same site plus 24 on a non-E/M line denies,D-13 D-12,2,A214-C1,2,B1,P1,2026-11-05,practitioner,Z1004,LT 24,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Neveda V
 A215,A,same site plus 25 on the E/M line bypasses,D-13 D-12,1,A215-C1,1,B1,P1,2026-11-05,practitioner,Z1018,LT,1,PAY,,,ai-draft,
 A215,A,same site plus 25 on the E/M line bypasses,D-13 D-12,2,A215-C1,2,B1,P1,2026-11-05,practitioner,Y2001,LT 25,1,PAY,BYPASS:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai-draft,
 A216,A,same site plus 25 on a non-E/M line denies,D-13 D-12,1,A216-C1,1,B1,P1,2026-11-05,practitioner,Z1003,LT,1,PAY,,,ai-draft,
@@ -443,16 +443,16 @@ A221,A,"mid-quarter edit, day before effective",D-04,1,A221-C1,1,B1,P1,2026-08-1
 A221,A,"mid-quarter edit, day before effective",D-04,2,A221-C1,2,B1,P1,2026-08-14,practitioner,Z1008,,1,PAY,,,ai-draft,
 A222,A,"mid-quarter edit, on effective date",D-04,1,A222-C1,1,B1,P1,2026-08-15,practitioner,Z1007,,1,PAY,,,ai-draft,
 A222,A,"mid-quarter edit, on effective date",D-04,2,A222-C1,2,B1,P1,2026-08-15,practitioner,Z1008,,1,DENY,PTP:PTP-PRA-Z1007-Z1008@2026Q3.r1,,ai-draft,
-A223,A,"mid-quarter edit, day after effective",D-04,1,A223-C1,1,B1,P1,2026-08-16,practitioner,Z1007,,1,PAY,,,ai-draft,
-A223,A,"mid-quarter edit, day after effective",D-04,2,A223-C1,2,B1,P1,2026-08-16,practitioner,Z1008,,1,DENY,PTP:PTP-PRA-Z1007-Z1008@2026Q3.r1,,ai-draft,
+A223,A,"mid-quarter edit, day after effective",D-04,1,A223-C1,1,B1,P1,2026-08-16,practitioner,Z1007,,1,PAY,,,ai,Neveda V
+A223,A,"mid-quarter edit, day after effective",D-04,2,A223-C1,2,B1,P1,2026-08-16,practitioner,Z1008,,1,DENY,PTP:PTP-PRA-Z1007-Z1008@2026Q3.r1,,ai,Neveda V
 A224,A,"deletion date, day before deletion",D-09,1,A224-C1,1,B1,P1,2026-11-14,practitioner,Z1009,,1,PAY,,,ai-draft,
 A224,A,"deletion date, day before deletion",D-09,2,A224-C1,2,B1,P1,2026-11-14,practitioner,Z1010,,1,DENY,PTP:PTP-PRA-Z1009-Z1010@2026Q4.r1,,ai-draft,
-A225,A,"deletion date, on deletion date",D-09,1,A225-C1,1,B1,P1,2026-11-15,practitioner,Z1009,,1,PAY,,,ai-draft,
-A225,A,"deletion date, on deletion date",D-09,2,A225-C1,2,B1,P1,2026-11-15,practitioner,Z1010,,1,DENY,PTP:PTP-PRA-Z1009-Z1010@2026Q4.r1,,ai-draft,
+A225,A,"deletion date, on deletion date",D-09,1,A225-C1,1,B1,P1,2026-11-15,practitioner,Z1009,,1,PAY,,,ai,Neveda V
+A225,A,"deletion date, on deletion date",D-09,2,A225-C1,2,B1,P1,2026-11-15,practitioner,Z1010,,1,DENY,PTP:PTP-PRA-Z1009-Z1010@2026Q4.r1,,ai,Neveda V
 A226,A,"deletion date, day after deletion",D-09,1,A226-C1,1,B1,P1,2026-11-16,practitioner,Z1009,,1,PAY,,,ai-draft,
 A226,A,"deletion date, day after deletion",D-09,2,A226-C1,2,B1,P1,2026-11-16,practitioner,Z1010,,1,PAY,,,ai-draft,
-A227,A,"deletion at quarter end, first day",D-09,1,A227-C1,1,B1,P1,2026-07-01,practitioner,Z1020,,1,PAY,,,ai-draft,
-A227,A,"deletion at quarter end, first day",D-09,2,A227-C1,2,B1,P1,2026-07-01,practitioner,Z1021,,1,DENY,PTP:PTP-PRA-Z1020-Z1021@2026Q3.r1,,ai-draft,
+A227,A,"deletion at quarter end, first day",D-09,1,A227-C1,1,B1,P1,2026-07-01,practitioner,Z1020,,1,PAY,,,ai,Neveda V
+A227,A,"deletion at quarter end, first day",D-09,2,A227-C1,2,B1,P1,2026-07-01,practitioner,Z1021,,1,DENY,PTP:PTP-PRA-Z1020-Z1021@2026Q3.r1,,ai,Neveda V
 A228,A,"deletion at quarter end, deletion day",D-09,1,A228-C1,1,B1,P1,2026-09-30,practitioner,Z1020,,1,PAY,,,ai-draft,
 A228,A,"deletion at quarter end, deletion day",D-09,2,A228-C1,2,B1,P1,2026-09-30,practitioner,Z1021,,1,DENY,PTP:PTP-PRA-Z1020-Z1021@2026Q3.r1,,ai-draft,
 A229,A,"deletion at quarter end, day after deletion",D-09,1,A229-C1,1,B1,P1,2026-10-01,practitioner,Z1020,,1,PAY,,,ai-draft,
@@ -483,8 +483,8 @@ A241,A,"deletion not yet published or past, 2026Q3",D-01,1,A241-C1,1,B1,P1,2026-
 A241,A,"deletion not yet published or past, 2026Q3",D-01,2,A241-C1,2,B1,P1,2026-08-20,practitioner,Z1010,,1,DENY,PTP:PTP-PRA-Z1009-Z1010@2026Q3.r1,,ai-draft,
 A242,A,"deletion not yet published or past, 2026Q4",D-01,1,A242-C1,1,B1,P1,2026-10-02,practitioner,Z1009,,1,PAY,,,ai-draft,
 A242,A,"deletion not yet published or past, 2026Q4",D-01,2,A242-C1,2,B1,P1,2026-10-02,practitioner,Z1010,,1,DENY,PTP:PTP-PRA-Z1009-Z1010@2026Q4.r1,,ai-draft,
-A243,A,same day across claims denies,D-15,1,X1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
-A243,A,same day across claims denies,D-15,2,X2,2,B1,P1,2026-11-05,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
+A243,A,same day across claims denies,D-15,1,X1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai,Neveda V
+A243,A,same day across claims denies,D-15,2,X2,2,B1,P1,2026-11-05,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai,Neveda V
 A244,A,same day column two listed first claim denies,D-15,1,X9,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
 A244,A,same day column two listed first claim denies,D-15,2,X0,2,B1,P1,2026-11-05,practitioner,Z1002,,1,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1,,ai-draft,
 A245,A,different beneficiary does not pair,D-15,1,A245-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
@@ -516,8 +516,8 @@ A255,A,"chain: 59 on B also bypasses B-C, where B is column one",D-16 D-11,3,A25
 A256,A,PRA MAI 1 limit 2: below,D-17,1,A256-C1,1,B1,P1,2026-11-05,practitioner,Z4001,,1,PAY,,,ai-draft,
 A257,A,PRA MAI 1 limit 2: at,D-17,1,A257-C1,1,B1,P1,2026-11-05,practitioner,Z4001,,2,PAY,,,ai-draft,
 A258,A,PRA MAI 1 limit 2: one over,D-17,1,A258-C1,1,B1,P1,2026-11-05,practitioner,Z4001,,3,DENY,MUE:MUE-PRA-Z4001@2026Q4.r1,,ai-draft,
-A259,A,PRA MAI 1 limit 2: split lines each within limit pay,D-17,1,S1,1,B1,P1,2026-11-05,practitioner,Z4001,,2,PAY,,,ai-draft,
-A259,A,PRA MAI 1 limit 2: split lines each within limit pay,D-17,2,S2,2,B1,P1,2026-11-05,practitioner,Z4001,59,1,PAY,,,ai-draft,
+A259,A,PRA MAI 1 limit 2: split lines each within limit pay,D-17,1,S1,1,B1,P1,2026-11-05,practitioner,Z4001,,2,PAY,,,ai,Neveda V
+A259,A,PRA MAI 1 limit 2: split lines each within limit pay,D-17,2,S2,2,B1,P1,2026-11-05,practitioner,Z4001,59,1,PAY,,,ai,Neveda V
 A260,A,PRA MAI 2 limit 2: below,D-18,1,A260-C1,1,B1,P1,2026-11-05,practitioner,Z4002,,1,PAY,,,ai-draft,
 A261,A,PRA MAI 2 limit 2: at,D-18,1,A261-C1,1,B1,P1,2026-11-05,practitioner,Z4002,,2,PAY,,,ai-draft,
 A262,A,PRA MAI 2 limit 2: one over,D-18,1,A262-C1,1,B1,P1,2026-11-05,practitioner,Z4002,,3,DENY,MUE:MUE-PRA-Z4002@2026Q4.r1,,ai-draft,
@@ -527,7 +527,7 @@ A264,A,PRA MAI 2 limit 2: split lines summed at limit,D-18,1,A264-C1,1,B1,P1,202
 A264,A,PRA MAI 2 limit 2: split lines summed at limit,D-18,2,A264-C1,2,B1,P1,2026-11-05,practitioner,Z4002,,1,PAY,,,ai-draft,
 A265,A,PRA MAI 3 limit 3: below,D-18,1,A265-C1,1,B1,P1,2026-11-05,practitioner,Z4003,,2,PAY,,,ai-draft,
 A266,A,PRA MAI 3 limit 3: at,D-18,1,A266-C1,1,B1,P1,2026-11-05,practitioner,Z4003,,3,PAY,,,ai-draft,
-A267,A,PRA MAI 3 limit 3: one over,D-18,1,A267-C1,1,B1,P1,2026-11-05,practitioner,Z4003,,4,DENY,MUE:MUE-PRA-Z4003@2026Q4.r1,,ai-draft,
+A267,A,PRA MAI 3 limit 3: one over,D-18,1,A267-C1,1,B1,P1,2026-11-05,practitioner,Z4003,,4,DENY,MUE:MUE-PRA-Z4003@2026Q4.r1,,ai,Neveda V
 A268,A,PRA MAI 3 limit 3: split lines summed over,D-18,1,S1,1,B1,P1,2026-11-05,practitioner,Z4003,,3,DENY,MUE:MUE-PRA-Z4003@2026Q4.r1,,ai-draft,
 A268,A,PRA MAI 3 limit 3: split lines summed over,D-18,2,S2,2,B1,P1,2026-11-05,practitioner,Z4003,59,1,DENY,MUE:MUE-PRA-Z4003@2026Q4.r1,,ai-draft,
 A269,A,PRA MAI 3 limit 3: split lines summed at limit,D-18,1,A269-C1,1,B1,P1,2026-11-05,practitioner,Z4003,,2,PAY,,,ai-draft,
@@ -587,8 +587,8 @@ A305,A,DME day sum not shared across provider,D-15,1,A305-C1,1,B1,P1,2026-11-05,
 A305,A,DME day sum not shared across provider,D-15,2,A305-C1,2,B1,P2,2026-11-05,dme,Z5002,,3,PAY,,,ai-draft,
 A306,A,DME day sum not shared across date,D-15,1,A306-C1,1,B1,P1,2026-11-05,dme,Z5002,,3,PAY,,,ai-draft,
 A306,A,DME day sum not shared across date,D-15,2,A306-C1,2,B1,P1,2026-11-06,dme,Z5002,,3,PAY,,,ai-draft,
-A307,A,MAI 1: only the over-limit line is denied,D-17,1,A307-C1,1,B1,P1,2026-11-05,practitioner,Z4001,,1,PAY,,,ai-draft,
-A307,A,MAI 1: only the over-limit line is denied,D-17,2,A307-C1,2,B1,P1,2026-11-05,practitioner,Z4001,,3,DENY,MUE:MUE-PRA-Z4001@2026Q4.r1,,ai-draft,
+A307,A,MAI 1: only the over-limit line is denied,D-17,1,A307-C1,1,B1,P1,2026-11-05,practitioner,Z4001,,1,PAY,,,ai,Neveda V
+A307,A,MAI 1: only the over-limit line is denied,D-17,2,A307-C1,2,B1,P1,2026-11-05,practitioner,Z4001,,3,DENY,MUE:MUE-PRA-Z4001@2026Q4.r1,,ai,Neveda V
 A308,A,limit zero denies one unit,D-18,1,A308-C1,1,B1,P1,2026-11-05,practitioner,Z4004,,1,DENY,MUE:MUE-PRA-Z4004@2026Q4.r1,,ai-draft,
 A309,A,"no published MUE, 1 units",D-19,1,A309-C1,1,B1,P1,2026-11-05,practitioner,Z4999,,1,PAY,,,ai-draft,
 A310,A,"no published MUE, 500 units",D-19,1,A310-C1,1,B1,P1,2026-11-05,practitioner,Z4999,,500,PAY,,,ai-draft,
@@ -597,23 +597,23 @@ A312,A,Q3 limit 1,D-01,1,A312-C1,1,B1,P1,2026-09-30,practitioner,Z4005,,2,DENY,M
 A313,A,Q4 limit 4,D-01,1,A313-C1,1,B1,P1,2026-10-01,practitioner,Z4005,,2,PAY,,,ai-draft,
 A314,A,limit not yet published in Q3,D-01 D-19,1,A314-C1,1,B1,P1,2026-09-30,practitioner,Z4006,,9,PAY,,,ai-draft,
 A315,A,limit published from Q4,D-01,1,A315-C1,1,B1,P1,2026-10-01,practitioner,Z4006,,9,DENY,MUE:MUE-PRA-Z4006@2026Q4.r1,,ai-draft,
-A316,A,one line fires both PTP and MUE,D-16,1,A316-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai-draft,
-A316,A,one line fires both PTP and MUE,D-16,2,A316-C1,2,B1,P1,2026-11-05,practitioner,Z1002,,2,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1;MUE:MUE-PRA-Z1002@2026Q4.r1,,ai-draft,
+A316,A,one line fires both PTP and MUE,D-16,1,A316-C1,1,B1,P1,2026-11-05,practitioner,Z1001,,1,PAY,,,ai,Neveda V
+A316,A,one line fires both PTP and MUE,D-16,2,A316-C1,2,B1,P1,2026-11-05,practitioner,Z1002,,2,DENY,PTP:PTP-PRA-Z1001-Z1002@2026Q4.r1;MUE:MUE-PRA-Z1002@2026Q4.r1,,ai,Neveda V
 A317,A,bypassed PTP but MUE still denies,D-16,1,A317-C1,1,B1,P1,2026-11-05,outpatient,Z1001,,1,PAY,,,ai-draft,
 A317,A,bypassed PTP but MUE still denies,D-16,2,A317-C1,2,B1,P1,2026-11-05,outpatient,Z1002,59,2,DENY,BYPASS:PTP-OPH-Z1001-Z1002@2026Q4.r1;MUE:MUE-OPH-Z1002@2026Q4.r1,,ai-draft,
-A318,A,column one denied by MUE still denies column two,D-16,1,A318-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,6,DENY,MUE:MUE-PRA-Z1003@2026Q4.r1,,ai-draft,
-A318,A,column one denied by MUE still denies column two,D-16,2,A318-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,,,ai-draft,
+A318,A,column one denied by MUE still denies column two,D-16,1,A318-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,6,DENY,MUE:MUE-PRA-Z1003@2026Q4.r1,,ai,Neveda V
+A318,A,column one denied by MUE still denies column two,D-16,2,A318-C1,2,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,,,ai,Neveda V
 A319,A,"day limit denies both column-one lines, column two pays",D-16 D-18,1,A319-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,3,DENY,MUE:MUE-PRA-Z1003@2026Q4.r1,,ai-draft,
 A319,A,"day limit denies both column-one lines, column two pays",D-16 D-18,2,A319-C1,2,B1,P1,2026-11-05,practitioner,Z1003,,3,DENY,MUE:MUE-PRA-Z1003@2026Q4.r1,,ai-draft,
 A319,A,"day limit denies both column-one lines, column two pays",D-16 D-18,3,A319-C1,3,B1,P1,2026-11-05,practitioner,Z1004,,1,PAY,,,ai-draft,
-A320,A,one payable column-one line is enough to deny,D-16 D-17 D-24,1,A320-C1,1,B1,P1,2026-11-05,practitioner,Z1029,,3,DENY,MUE:MUE-PRA-Z1029@2026Q4.r1,,ai-draft,
-A320,A,one payable column-one line is enough to deny,D-16 D-17 D-24,2,A320-C1,2,B1,P1,2026-11-05,practitioner,Z1029,,1,PAY,,,ai-draft,
-A320,A,one payable column-one line is enough to deny,D-16 D-17 D-24,3,A320-C1,3,B1,P1,2026-11-05,practitioner,Z1030,,1,DENY,PTP:PTP-PRA-Z1029-Z1030@2026Q4.r1,,ai-draft,
+A320,A,one payable column-one line is enough to deny,D-16 D-17 D-24,1,A320-C1,1,B1,P1,2026-11-05,practitioner,Z1029,,3,DENY,MUE:MUE-PRA-Z1029@2026Q4.r1,,ai,Neveda V
+A320,A,one payable column-one line is enough to deny,D-16 D-17 D-24,2,A320-C1,2,B1,P1,2026-11-05,practitioner,Z1029,,1,PAY,,,ai,Neveda V
+A320,A,one payable column-one line is enough to deny,D-16 D-17 D-24,3,A320-C1,3,B1,P1,2026-11-05,practitioner,Z1030,,1,DENY,PTP:PTP-PRA-Z1029-Z1030@2026Q4.r1,,ai,Neveda V
 A321,A,"every column-one line over its line limit, column two pays",D-16 D-17,1,A321-C1,1,B1,P1,2026-11-05,practitioner,Z1029,,3,DENY,MUE:MUE-PRA-Z1029@2026Q4.r1,,ai-draft,
 A321,A,"every column-one line over its line limit, column two pays",D-16 D-17,2,A321-C1,2,B1,P1,2026-11-05,practitioner,Z1029,,4,DENY,MUE:MUE-PRA-Z1029@2026Q4.r1,,ai-draft,
 A321,A,"every column-one line over its line limit, column two pays",D-16 D-17,3,A321-C1,3,B1,P1,2026-11-05,practitioner,Z1030,,1,PAY,,,ai-draft,
-A322,A,no bypass recorded when column one is not payable,D-16,1,A322-C1,1,B1,P1,2026-11-05,practitioner,Z1029,,3,DENY,MUE:MUE-PRA-Z1029@2026Q4.r1,,ai-draft,
-A322,A,no bypass recorded when column one is not payable,D-16,2,A322-C1,2,B1,P1,2026-11-05,practitioner,Z1030,59,1,PAY,,,ai-draft,
+A322,A,no bypass recorded when column one is not payable,D-16,1,A322-C1,1,B1,P1,2026-11-05,practitioner,Z1029,,3,DENY,MUE:MUE-PRA-Z1029@2026Q4.r1,,ai,Neveda V
+A322,A,no bypass recorded when column one is not payable,D-16,2,A322-C1,2,B1,P1,2026-11-05,practitioner,Z1030,59,1,PAY,,,ai,Neveda V
 A323,A,three-code loop is flagged for review,D-29,1,A323-C1,1,B1,P1,2026-11-05,practitioner,Z1031,,1,NOT_EVALUABLE,CYCLE:PTP-PRA-Z1033-Z1031@2026Q4.r1,EDIT_LOOP,ai-draft,
 A323,A,three-code loop is flagged for review,D-29,2,A323-C1,2,B1,P1,2026-11-05,practitioner,Z1032,,1,NOT_EVALUABLE,CYCLE:PTP-PRA-Z1031-Z1032@2026Q4.r1,EDIT_LOOP,ai-draft,
 A323,A,three-code loop is flagged for review,D-29,3,A323-C1,3,B1,P1,2026-11-05,practitioner,Z1033,,1,NOT_EVALUABLE,CYCLE:PTP-PRA-Z1032-Z1033@2026Q4.r1,EDIT_LOOP,ai-draft,
@@ -623,8 +623,8 @@ A324,A,loop broken by a bypass resolves,D-29 D-16 D-11,3,A324-C1,3,B1,P1,2026-11
 A325,A,loop broken by a line limit resolves,D-29 D-16,1,A325-C1,1,B1,P1,2026-11-05,practitioner,Z1031,,3,DENY,MUE:MUE-PRA-Z1031@2026Q4.r1,,ai-draft,
 A325,A,loop broken by a line limit resolves,D-29 D-16,2,A325-C1,2,B1,P1,2026-11-05,practitioner,Z1032,,1,PAY,,,ai-draft,
 A325,A,loop broken by a line limit resolves,D-29 D-16,3,A325-C1,3,B1,P1,2026-11-05,practitioner,Z1033,,1,DENY,PTP:PTP-PRA-Z1032-Z1033@2026Q4.r1,,ai-draft,
-A326,A,two codes of a loop are an ordinary pair,D-29,1,A326-C1,1,B1,P1,2026-11-05,practitioner,Z1031,,1,PAY,,,ai-draft,
-A326,A,two codes of a loop are an ordinary pair,D-29,2,A326-C1,2,B1,P1,2026-11-05,practitioner,Z1032,,1,DENY,PTP:PTP-PRA-Z1031-Z1032@2026Q4.r1,,ai-draft,
+A326,A,two codes of a loop are an ordinary pair,D-29,1,A326-C1,1,B1,P1,2026-11-05,practitioner,Z1031,,1,PAY,,,ai,Neveda V
+A326,A,two codes of a loop are an ordinary pair,D-29,2,A326-C1,2,B1,P1,2026-11-05,practitioner,Z1032,,1,DENY,PTP:PTP-PRA-Z1031-Z1032@2026Q4.r1,,ai,Neveda V
 A327,A,59 on E/M column two is ignored,D-12 D-11,1,A327-C1,1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,,,ai-draft,
 A327,A,59 on E/M column two is ignored,D-12 D-11,2,A327-C1,2,B1,P1,2026-11-05,practitioner,Y2001,59,1,DENY,PTP:PTP-PRA-Z1018-Y2001@2026Q4.r1,,ai-draft,
 A328,A,XE on E/M column two is ignored,D-12 D-11,1,A328-C1,1,B1,P1,2026-11-05,practitioner,Z1018,,1,PAY,,,ai-draft,
@@ -731,8 +731,8 @@ C042,C,unknown modifier is ignored,D-10,1,C042-C1,1,B1,P1,2026-11-05,practitione
 C042,C,unknown modifier is ignored,D-10,2,C042-C1,2,B1,P1,2026-11-05,practitioner,Z1004,QQ,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
 C043,C,repeated modifier counts once,D-22,1,C043-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
 C043,C,repeated modifier counts once,D-22,2,C043-C1,2,B1,P1,2026-11-05,practitioner,Z1004,59 59,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
-C044,C,bypass and non-bypass modifiers together,D-10,1,C044-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai-draft,
-C044,C,bypass and non-bypass modifiers together,D-10,2,C044-C1,2,B1,P1,2026-11-05,practitioner,Z1004,76 59,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
+C044,C,bypass and non-bypass modifiers together,D-10,1,C044-C1,1,B1,P1,2026-11-05,practitioner,Z1003,,1,PAY,,,ai,Neveda V
+C044,C,bypass and non-bypass modifiers together,D-10,2,C044-C1,2,B1,P1,2026-11-05,practitioner,Z1004,76 59,1,PAY,BYPASS:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai,Neveda V
 C045,C,contradictory LT and RT on one line,D-13,1,C045-C1,1,B1,P1,2026-11-05,practitioner,Z1003,LT,1,PAY,,,ai-draft,
 C045,C,contradictory LT and RT on one line,D-13,2,C045-C1,2,B1,P1,2026-11-05,practitioner,Z1004,LT RT,1,DENY,PTP:PTP-PRA-Z1003-Z1004@2026Q4.r1,,ai-draft,
 C046,C,one of two column-one sites matches,D-24,1,C046-C1,1,B1,P1,2026-11-05,practitioner,Z1003,RT,1,PAY,,,ai-draft,
