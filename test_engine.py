@@ -326,3 +326,27 @@ def _exclusive_deletion(find):
     def broken(self, key, day):
         return find(self, key, day + 1)  # treats the deletion date as already inactive
     return broken
+
+
+# DATA.md D-16 and D-29 addenda (decided 2026-12-23) ---------------------------------------
+
+def _dense_rows(*lines):
+    return [dict(claim_id=f"C{i}", line_id="1", beneficiary="B1", provider="P1", dos="2027-01-20",
+                 source="practitioner", code=code, modifiers=mods, units=units)
+            for i, (code, mods, units) in enumerate(lines)]
+
+
+@pytest.mark.parametrize("run", [check.run_engine, check.run_reference], ids=["engine", "reference"])
+def test_bypass_is_recorded_against_a_column_one_stuck_in_a_loop(dense_snapshot, run):
+    """D-16: only an *ineligible* Column One hides a bypass. A looped line is undecided, not
+    ineligible, so the bypass is still recorded (D-26)."""
+    got = run(dense_snapshot, _dense_rows(("Z0001", "RT", 1), ("Z0001", "", 1), ("Z0010", "QQ", 2)))
+    assert got[3] == ("NOT_EVALUABLE", "EDIT_LOOP", {("CYCLE", "PTP-PRA-Z0001-Z0010", "2027Q1.r1"),
+                                                     ("BYPASS", "PTP-PRA-Z0001-Z0010", "2027Q1.r1")})
+
+
+@pytest.mark.parametrize("run", [check.run_engine, check.run_reference], ids=["engine", "reference"])
+def test_no_loop_edit_on_a_line_that_mue_already_denied(dense_snapshot, run):
+    """D-29: a CYCLE edit marks a line left undecided. A line MUE denies is decided."""
+    got = run(dense_snapshot, _dense_rows(("Z0009", "76", 3), ("Y0001", "", 1), ("Z0002", "76", 1)))
+    assert got[1] == ("DENY", "", {("MUE", "MUE-PRA-Z0009", "2027Q1.r1")})

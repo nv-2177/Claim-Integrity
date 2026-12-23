@@ -34,7 +34,7 @@ before the Phase 3 gate.
 | D-13 | An anatomic modifier on either line bypasses, **except** when both lines carry the same anatomic modifier. Then only an additional PTP-associated modifier on one of the lines bypasses: 58, 59, 78, 79, 91, XE, XP, XS, XU, or 24/25/27/57 on an E/M line. | CMS-DOCUMENTED | R10878CP (s.20.9.1) |
 | D-14 | 58, 78, 79 and 91 count on either line. | OUR-ASSUMPTION | R10878CP: "appropriately appended to one of the codes"; we do not test appropriateness |
 | D-15 | PTP and day-level MUE group by claim source, beneficiary, provider and date of service, across claims. "Provider" is the provider ID as supplied. | CMS-DOCUMENTED for beneficiary, provider, date; OUR-ASSUMPTION for separating sources | PM Intro, Ch. I |
-| D-16 | **A PTP edit applies only if the Column One line is eligible for payment**, meaning no MUE and no PTP edit denies it. So a denied B cannot deny C. A line denied by MUE cannot deny anything: for MAI 1 only the over-limit lines, for MAI 2/3 every line of that code and day. MUE still counts all billed units, including PTP-denied lines, and a PTP edit is still reported on a line MUE also denies. No bypass is recorded against an ineligible Column One. Quarantine (D-21) excludes a line; custom rules never change CMS eligibility. The result does not depend on line order: MUE is decided first, then eligibility is solved to a fixed point. | OUR-ASSUMPTION | MTG App. B (Medicaid technical guidance) |
+| D-16 | **A PTP edit applies only if the Column One line is eligible for payment**, meaning no MUE and no PTP edit denies it. So a denied B cannot deny C. A line denied by MUE cannot deny anything: for MAI 1 only the over-limit lines, for MAI 2/3 every line of that code and day. MUE still counts all billed units, including PTP-denied lines, and a PTP edit is still reported on a line MUE also denies. No bypass is recorded against an ineligible Column One; a Column One left undecided by a loop (D-29) is not ineligible, so a bypass against it is recorded (decided 2026-12-23). Quarantine (D-21) excludes a line; custom rules never change CMS eligibility. The result does not depend on line order: MUE is decided first, then eligibility is solved to a fixed point. | OUR-ASSUMPTION | MTG App. B (Medicaid technical guidance) |
 | D-17 | MAI 1: each line is tested alone; over the limit denies all units on that line. | CMS-DOCUMENTED | PM Ch. I V |
 | D-18 | MAI 2 and 3: units of a code are summed per group (D-15); over the limit denies all units on all those lines. MAI 2 is absolute. | CMS-DOCUMENTED. FAQ says "on the current claim"; we follow PM ("for that date of service") | PM Ch. I V; FAQ |
 | D-19 | A code absent from the MUE table has "no published MUE" (CMS keeps some confidential), which the trace states. | CMS-DOCUMENTED | TOOLS p.15; FAQ |
@@ -45,9 +45,9 @@ before the Phase 3 gate.
 | D-24 | Bypass is judged per pair of lines. A Column Two line is denied if **any eligible** Column One line in its group pairs with it unbypassed. | OUR-ASSUMPTION | Keeps results independent of line order |
 | D-25 | Duplicate input lines are separate lines with their own sequence IDs: they are edited, summed and reported, not dropped. | OUR-ASSUMPTION | |
 | D-26 | Every bypass is recorded for audit, unless another line pairing denies the same line under the same rule. A bypass is not evidence of clinical justification. | CMS-DOCUMENTED | PM Ch. I E |
-| D-27 | Rule IDs: `PTP-{PRA,OPH}-{col1}-{col2}`, `MUE-{PRA,OPH,DME}-{code}`; table version `{quarter}.r{release}`. | OUR-ASSUMPTION | |
+| D-27 | Rule IDs: `PTP-{PRA,OPH}-{col1}-{col2}`, `MUE-{PRA,OPH,DME}-{code}`; table version `{quarter}.r{release}`. Custom-rule edits: `RULE-{rule_id}`, the rule's own version, the line's date-of-service quarter and release 0, meaning no CMS table row justifies the edit (decided 2026-12-23). | OUR-ASSUMPTION | |
 | D-28 | MUE denials with MAI 1 and MAI 3 are marked reviewable on appeal; MAI 2 is not. | CMS-DOCUMENTED | PM Intro (MAI 1 or 3 may be paid on appeal) |
-| D-29 | If edits form a loop among lines present (A denies B denies C denies A) and nothing else settles it, D-16 has no answer. Those lines are neither denied nor silently paid: they are NOT_EVALUABLE with reason EDIT_LOOP, for manual review. | OUR-ASSUMPTION | No CMS source. Ingestion counts loops in each table |
+| D-29 | If edits form a loop among lines present (A denies B denies C denies A) and nothing else settles it, D-16 has no answer. Those lines are neither denied nor silently paid: they are NOT_EVALUABLE with reason EDIT_LOOP, for manual review. | OUR-ASSUMPTION | No CMS source. Ingestion counts loops in each table. A line that MUE or PTP already denies is decided, so it gets no loop (CYCLE) edit (decided 2026-12-23) |
 
 ## Ingestion and versions (Phase 2)
 
@@ -102,7 +102,7 @@ before the Phase 3 gate.
 
 ## Not yet verified
 
-- The official problem statement (PS3.txt) has not been seen.
+- PS3.txt is in the repository and was read on 2026-12-23. `test_ps3.py` tests its sentences; the decisions above have not been reviewed against it line by line by a person.
 - Real CMS file layouts: `build_real_cases.py` follows the column order in TOOLS and MUE
   header names, and has only been run on made-up files.
 - DE-SynPUF loading has only run on made-up files; no edit scenarios are injected into it yet.
@@ -154,3 +154,13 @@ All three reconcile. An independent line count of the data-like rows in the 2027
 ### Validating the engine itself
 
 Two engines written separately from this file are compared on 120,000+ random lines and on every generated rule test. Expected-edit sets A (326 cases) and C (53) are written by the team's AI from these decisions and have **no human reviewer yet**; set B (real-row cases) has 20 PTP cases built from the real rows and 0 MUE cases, none checked by hand. See LIMITATIONS.md.
+
+## Code interfaces
+
+What `reference.py` and the fast engine share, so either can be rewritten from this file and `schemas.py`.
+
+- **Snapshot** (`store.LoadedSnapshot`): `snapshot_id`; `synthetic` (true for made-up sample data, which is when D-12 treats any Y code as E/M); `rules`, a tuple of `LoadedRule` (D-41); and `tables`, a dict keyed `(quarter, table, kind)` with `quarter` like `2027Q1`, `table` PRA, OPH or DME, `kind` `ptp` or `mue`. Each value is `{"release": int, "hash": str, "columns": {name: read-only numpy array}}`. One release per key.
+- **PTP columns** (one row per period): `key` int64 = base-36 value of Column One times 36^5 plus the base-36 value of Column Two; `effective` and `deletion` int32 as YYYYMMDD (open end 99991231); `indicator` int8. **MUE columns**: `code` int32 (base-36 value), `value` int32, `mai` int8. Rows are sorted. Only PRA and OPH have PTP tables (D-03).
+- **`reference.Tables(snapshot)`**: `ptp[(quarter, table)] = (release, {key: [(effective, deletion, indicator), ...]})` and `mue[(quarter, table)] = (release, {code: (value, mai)})`, codes as 5-character text.
+- **`reference.evaluate(snapshot, lines, rules=None, tables=None) -> list[Result]`**: `lines` are `ClaimLine` with a unique `sequence_id`; the result list is in input order, one `Result` per line. `rules`, when given, replaces the snapshot's rules. `tables` is a prebuilt `Tables` for the same snapshot.
+- **Edits on a result**: `quarter` and `release` name the table row version used. Custom-rule edits are the exception: ID `RULE-{rule_id}`, the rule's `rule_version`, release 0 (D-27).

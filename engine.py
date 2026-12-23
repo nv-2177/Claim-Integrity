@@ -327,7 +327,7 @@ class Engine:
     def _ptp_rows(self, a, k, l, skip, state, hit) -> pl.DataFrame:
         deny = ~skip & (state[k] == 1)
         bypass = skip & (state[k] != 0)
-        loop = ~skip & (state[k] == -1) & ~hit[l]
+        loop = ~skip & (state[k] == -1) & (state[l] == -1) & ~hit[l]  # only a line left undecided
         parts = []
         for kind, mask in (("PTP", deny), ("BYPASS", bypass), ("CYCLE", loop)):
             first, second = k[mask], l[mask]

@@ -1,0 +1,71 @@
+Problem Statement 3: High-Throughput Rules Engine
+Build a smart rule editor and a fast, time-aware engine that applies CMS coding edits to a 
+stream of claims and explains every edit it fires.
+5 / 8 Context
+• Every claim is checked against thousands of coding rules before it’s paid.
+• CMS publishes the NCCI edits: Procedure-to-Procedure (PTP) code pairs that can’t 
+be billed together, and Medically Unlikely Edits (MUEs), the maximum units per code.
+• The tables are updated every quarter, and the version that applies depends on the 
+claim’s date of service, not the date it’s processed.
+• Some PTP edits can be bypassed by specific modifiers (such as 59, XE, XS, XP, XU or 
+25), depending on the edit’s modifier indicator.
+• Payers run these checks on millions of claim lines a day, so speed, correctness and 
+zero downtime all matter.
+Build required
+• A smart rule creator and editor, not a basic if-then editor. For example: authoring rules 
+in plain language, versioning, detecting conflicting or duplicate rules, and simulating a 
+rule’s impact before it goes live.
+• A rules engine that loads the NCCI PTP and MUE tables, processes a stream of claims, 
+and returns the edits that fire on each line, with the rule ID and the table version used.
+• Quarter-aware storage that keeps multiple table versions loaded side by side and 
+picks the right one per claim line by date of service.
+• A hot-reload mechanism that loads a new quarter’s tables while claims are processing.
+• A test suite and an expected-edit test set, built by the team, used to measure 
+precision and recall.
+Data available
+• CMS NCCI PTP quarterly files (practitioner and hospital outpatient), with effective 
+dates, deletion dates and modifier indicators.
+• CMS MUE quarterly files (practitioner, hospital outpatient and DME), with MUE 
+values and adjudication indicators.
+• CMS DE-SynPUF synthetic Medicare claims, used as the claim stream.
+Hard constraints and considerations
+• Throughput: process 1 million claim lines in under 60 seconds on a laptop.
+• Temporal correctness: a claim dated Q1 must use the Q1 tables, even after the Q3 
+tables are loaded.
+6 / 8 • Hot reload: load a new quarter’s tables while claims are still running, with no 
+downtime and no dropped claims.
+• Modifier exceptions: apply modifier bypasses correctly, following each edit’s 
+modifier indicator.
+• Data fit: DE-SynPUF covers 2008–2010 and may lack fields the edits need, such as 
+modifiers and units. Teams map dates of service onto NCCI quarters and add 
+synthetic fields where needed, and must document both.
+• MUE nuance: respect each MUE’s adjudication indicator, which says whether the limit 
+applies per claim line or per day of service.
+Evaluation criteria
+Criterion Weight What judges look for
+Edit accuracy 30% Precision and recall against the expected 
+edits, including modifier exceptions and MUE 
+indicators
+Throughput 25% Measured time for 1 million claim lines on a 
+laptop
+Hot reload and temporal 
+correctness
+20% Correct table version per claim; no downtime 
+or dropped claims during a reload
+Code quality and test coverage 15% Clean design, automated tests, coverage of 
+edge cases
+Rule editor 10% How smart and usable rule authoring, 
+versioning and impact simulation are
+Common Guidelines for All Teams
+These rules apply whichever problem a team picks.
+• Public data only. Use only publicly available or synthetic data. No real patient data 
+(PHI), and no paid or licensed datasets unless their license explicitly allows this use.
+• Teams own their data. Organizers provide no curated datasets or answer keys. 
+Sourcing, cleaning and validation data are part of the solution and must be 
+documented.
+7 / 8 • Reproducibility. Submissions include a code repository and a README that lets 
+judges run the solution end to end.
+• AI use is allowed but must be disclosed. State which models or AI tools were used, 
+and where. Generated output must be checked and traceable to its source.
+• Responsible presentation. Findings about real payers or hospitals are leads for 
+review, not accusations. Anonymize real hospital names in public presentations.

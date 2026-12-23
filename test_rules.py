@@ -618,3 +618,15 @@ def test_benchmark_rules_are_valid_distinct_and_pass_the_duplicate_gate():
     assert len({r.rule_id for r in parsed}) == 500
     shapes = {(r.codes, r.providers, r.modifiers_any, r.modifiers_none, r.min_units, r.sources, r.action) for r in parsed}
     assert len(shapes) == 500, "two benchmark rules would be duplicates and the approval gate would stop them"
+
+
+def test_custom_rule_edits_carry_release_zero_on_both_engines(world):
+    """D-27 addendum: a custom rule is not a CMS table row, so its edit says release 0; the
+    quarter is still the line's date-of-service quarter."""
+    store, live, book = world
+    rule = LoadedRule(R.parse_rule(spec(), 1))
+    rows = [line(units="3")]
+    out = live.engine.with_rules([rule]).run(frame(rows))
+    assert out.edits.select("quarter", "release").rows() == [("2027Q1", 0)]
+    ref = reference.evaluate(live.snapshot, [ClaimLine("c", "1", "b", "P1", "2027-02-10", "practitioner", "Z9001", (), "3", 1)], [rule])
+    assert [(e.quarter, e.release) for e in ref[0].edits] == [("2027Q1", 0)]
