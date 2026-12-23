@@ -3,11 +3,45 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app
+import auth
 from test_fixes import row, sample, store  # noqa: F401  (fixtures)
 
 
+PASSWORD = "correct horse battery"
+
+
+class Session:
+    """A test client that signs in as `ann` (author) or `bob` (approver) for each call."""
+
+    def __init__(self, client):
+        self.client = client
+        self.headers = {}
+        for name in ("ann", "bob"):
+            r = client.post("/auth/login", json={"user": name, "password": PASSWORD})
+            self.headers[name] = {"Authorization": "Bearer " + r.json()["token"]}
+
+    def _who(self, json, default):
+        json = dict(json or {})
+        return json.pop("actor", default), json
+
+    def post(self, url, json=None, **kw):
+        # "actor" picks the person: ann authors, bob approves
+        default = "bob" if url.rsplit("/", 1)[-1] in ("approve", "shadow", "activate", "retire", "rollback") else "ann"
+        who, body = self._who(json, default)
+        return self.client.post(url, json=body, headers=self.headers[who if who in self.headers else default])
+
+    def get(self, url):
+        return self.client.get(url, headers=self.headers["ann"])
+
+
 def client_for(tmp_path, store):
-    return TestClient(app.create_app(str(store.root), str(tmp_path / "in")))
+    people = auth.Auth(store.root / "auth.db")
+    for name, roles in (("ann", ["author"]), ("bob", ["approver"])):
+        try:
+            people.add_user(name, PASSWORD, roles)
+        except auth.AuthError:
+            pass
+    return Session(TestClient(app.create_app(str(store.root), str(tmp_path / "in"))))
 
 
 RULE = {"rule_id": "API-1", "codes": ["Z4001"], "min_units": 2, "action": "DENY", "citation": "policy 7",
@@ -35,11 +69,11 @@ def test_full_lifecycle_changes_decisions_and_rollback_restores_them(tmp_path, s
     assert c.post("/claims/stream", json={"lines": [line]}).json()["results"][0]["disposition"] == "PAY"
     base = walk(c)
     # gates, in order
-    assert c.post(f"{base}/activate", json={"actor": "ann"}).status_code == 409
+    assert c.post(f"{base}/activate", json={"actor": "bob"}).status_code == 409
     assert c.post(f"{base}/approve", json={"actor": "bob"}).status_code == 409     # not tested
     t = c.post(f"{base}/test", json={"actor": "ann"}).json()
     assert t["passed"] and t["tests"] > 3
-    assert c.post(f"{base}/approve", json={"actor": "ann"}).status_code == 409     # author cannot approve
+    assert c.post(f"{base}/approve", json={"actor": "ann"}).status_code == 403     # an author is not an approver
     assert c.post(f"{base}/approve", json={"actor": "bob"}).status_code == 200
     assert c.post(f"{base}/activate", json={"actor": "bob"}).status_code == 409    # not simulated
     sim = c.post(f"{base}/simulate", json={"actor": "ann", "lines": [row("Z4001", "2", ben="s")]}).json()
@@ -79,4 +113,4 @@ def test_bad_rules_and_unknown_versions_are_refused_with_reasons(tmp_path, store
     assert r.status_code == 409 and "action" in r.text
     assert c.get("/rules/NOPE").status_code == 409
     assert c.post("/rules/NOPE/versions/1/test", json={"actor": "ann"}).status_code == 409
-    assert c.post("/rules", json={"rule": RULE}).status_code == 422
+    assert c.post("/rules", json={}).status_code == 422

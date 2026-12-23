@@ -12,12 +12,13 @@ import threading
 from pathlib import Path
 
 import polars as pl
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import assistant
+import auth
 import rules as R
 import stream
 from rulebook import RuleBook, RuleBookError
@@ -56,16 +57,15 @@ class Draft(BaseModel):
 
 class NewRule(BaseModel):
     rule: dict
-    author: str = Field(min_length=1, max_length=64)
     drafted_from: str = Field("", max_length=1000)
 
 
-class Who(BaseModel):
-    actor: str = Field(min_length=1, max_length=64)
+class Login(BaseModel):
+    user: str = Field(max_length=64)
+    password: str = Field(max_length=128)
 
 
 class Simulate(BaseModel):
-    actor: str = Field(min_length=1, max_length=64)
     lines: list[Line] = Field(min_length=1, max_length=MAX_LINES)
 
 
@@ -77,6 +77,25 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
     processor = stream.DurableProcessor(ledger)
     lock = threading.Lock()
     app = FastAPI(title="PRECEPT")
+
+    # sign-in and roles (auth.py). The name that goes into every rule record is the signed-in
+    # name, never a name in the request, so "the author cannot approve" is enforced here.
+    people = auth.Auth(store.root / "auth.db")
+
+    def need(*roles: str):
+        def check(authorization: str | None = Header(None)):
+            token = authorization.split(None, 1)[1] if authorization and authorization.lower().startswith("bearer ") \
+                and len(authorization.split(None, 1)) == 2 else None
+            found = people.who(token)
+            if not found:
+                raise HTTPException(401, "sign in first", headers={"WWW-Authenticate": "Bearer"})
+            if roles and not set(roles) & set(found[1]):
+                raise HTTPException(403, f"this needs the role {' or '.join(roles)}")
+            return found[0]
+        return check
+
+    ANY = ("author", "approver", "auditor")
+
 
     @app.exception_handler(RequestValidationError)
     def invalid(_, error: RequestValidationError):
@@ -144,22 +163,52 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
         return {"current": versions[-1], "superseded": versions[:-1]}
 
     @app.post("/releases")
-    def releases(release: Release):
+    def releases(release: Release, user: str = Depends(need("approver"))):
         folder = inbox / release.folder
         if not folder.is_dir():
             raise HTTPException(404, "no such folder in the incoming area")
-        return {"active_snapshot": guarded(lambda: live.reload(folder, "api"))}
+        return {"active_snapshot": guarded(lambda: live.reload(folder, user))}
 
     @app.post("/snapshots/rollback")
-    def rollback():
-        return {"active_snapshot": guarded(lambda: live.rollback("api"))}
+    def rollback(user: str = Depends(need("approver"))):
+        return {"active_snapshot": guarded(lambda: live.rollback(user))}
 
     @app.post("/snapshots/{snapshot_id}/activate")
-    def activate(snapshot_id: str):
-        return {"active_snapshot": guarded(lambda: live.switch(snapshot_id, "api"))}
+    def activate(snapshot_id: str, user: str = Depends(need("approver"))):
+        return {"active_snapshot": guarded(lambda: live.switch(snapshot_id, user))}
 
-    # rule studio. Names come from the request body: there is no authentication yet (D-43),
-    # so "the author cannot approve" holds for honest callers only.
+    @app.post("/auth/login")
+    def login(body: Login):
+        try:
+            return {"token": people.login(body.user, body.password)}
+        except auth.Locked as error:
+            raise HTTPException(429, str(error)) from error
+        except auth.AuthError as error:
+            raise HTTPException(401, "wrong name or password") from error
+
+    @app.post("/auth/logout")
+    def logout(authorization: str | None = Header(None), user: str = Depends(need(*ANY))):
+        people.logout(authorization.split(None, 1)[1])
+        return {"signed_out": user}
+
+    @app.get("/auth/me")
+    def me(user: str = Depends(need(*ANY))):
+        return {"user": user, "roles": [r for r in people.roles(user)]}
+
+    @app.get("/audit")
+    def audit(user: str = Depends(need("auditor", "approver"))):
+        intact, bad, head = store.verify_audit()
+        log = store.audit_log()
+        return {"intact": intact, "first_bad_seq": bad, "head": head, "entries": log[-200:], "total": len(log)}
+
+    @app.get("/releases")
+    def release_list(user: str = Depends(need(*ANY))):
+        active = store.active()
+        snap = store.load(active) if active else None
+        return {"active_snapshot": active, "synthetic": store.is_synthetic(), "releases": store.releases(),
+                "rules_in_snapshot": [{"rule_id": r.rule.rule_id, "version": r.rule.version, "mode": r.mode}
+                                      for r in (snap.rules if snap else ())]}
+
     book = RuleBook(store, lambda: (live.engine, live.snapshot), live.switch)
 
     def ruled(action):
@@ -170,7 +219,7 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
             raise HTTPException(409, str(error)) from error
 
     @app.post("/rules/draft")
-    def rules_draft(body: Draft):
+    def rules_draft(body: Draft, user: str = Depends(need("author"))):
         """Plain words to a rule draft. Nothing is saved; the author reads it and POSTs /rules."""
         try:
             d = assistant.draft(body.text, use_llm=body.use_llm)
@@ -179,51 +228,51 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
         return {"rule": d.rule, "how": d.how, "unused": d.unused, "questions": d.questions, "problems": d.problems}
 
     @app.post("/rules", status_code=201)
-    def rules_create(body: NewRule):
-        rule_id, version = ruled(lambda: book.create(body.rule, body.author, body.drafted_from))
+    def rules_create(body: NewRule, user: str = Depends(need("author"))):
+        rule_id, version = ruled(lambda: book.create(body.rule, user, body.drafted_from))
         return {"rule_id": rule_id, "version": version}
 
     @app.get("/rules")
-    def rules_list():
+    def rules_list(user: str = Depends(need(*ANY))):
         return book.list_rules()
 
     @app.get("/rules/{rule_id}")
-    def rules_history(rule_id: str):
+    def rules_history(rule_id: str, user: str = Depends(need(*ANY))):
         return ruled(lambda: book.history(rule_id))
 
     @app.get("/rules/{rule_id}/versions/{version}/check")
-    def rules_check(rule_id: str, version: int):
+    def rules_check(rule_id: str, version: int, user: str = Depends(need(*ANY))):
         return ruled(lambda: book.check(rule_id, version))
 
     @app.post("/rules/{rule_id}/versions/{version}/test")
-    def rules_test(rule_id: str, version: int, who: Who):
-        return ruled(lambda: book.test(rule_id, version, who.actor))
+    def rules_test(rule_id: str, version: int, user: str = Depends(need("author"))):
+        return ruled(lambda: book.test(rule_id, version, user))
 
     @app.post("/rules/{rule_id}/versions/{version}/simulate")
-    def rules_simulate(rule_id: str, version: int, body: Simulate):
+    def rules_simulate(rule_id: str, version: int, body: Simulate, user: str = Depends(need("author"))):
         frame = pl.DataFrame([l.model_dump() for l in body.lines], schema={c: pl.String for c in COLUMNS}).with_columns(
             sequence_id=pl.int_range(1, len(body.lines) + 1, dtype=pl.Int64))
-        return ruled(lambda: book.simulate(rule_id, version, frame, body.actor))
+        return ruled(lambda: book.simulate(rule_id, version, frame, user))
 
     @app.post("/rules/{rule_id}/versions/{version}/approve")
-    def rules_approve(rule_id: str, version: int, who: Who):
-        ruled(lambda: book.approve(rule_id, version, who.actor))
+    def rules_approve(rule_id: str, version: int, user: str = Depends(need("approver"))):
+        ruled(lambda: book.approve(rule_id, version, user))
         return {"state": "approved"}
 
     @app.post("/rules/{rule_id}/versions/{version}/shadow")
-    def rules_shadow(rule_id: str, version: int, who: Who):
-        return {"active_snapshot": ruled(lambda: book.shadow(rule_id, version, who.actor))}
+    def rules_shadow(rule_id: str, version: int, user: str = Depends(need("approver"))):
+        return {"active_snapshot": ruled(lambda: book.shadow(rule_id, version, user))}
 
     @app.post("/rules/{rule_id}/versions/{version}/activate")
-    def rules_activate(rule_id: str, version: int, who: Who):
-        return {"active_snapshot": ruled(lambda: book.activate(rule_id, version, who.actor))}
+    def rules_activate(rule_id: str, version: int, user: str = Depends(need("approver"))):
+        return {"active_snapshot": ruled(lambda: book.activate(rule_id, version, user))}
 
     @app.post("/rules/{rule_id}/versions/{version}/retire")
-    def rules_retire(rule_id: str, version: int, who: Who):
-        return {"active_snapshot": ruled(lambda: book.retire(rule_id, version, who.actor))}
+    def rules_retire(rule_id: str, version: int, user: str = Depends(need("approver"))):
+        return {"active_snapshot": ruled(lambda: book.retire(rule_id, version, user))}
 
     @app.post("/rules/{rule_id}/rollback")
-    def rules_rollback(rule_id: str, who: Who):
-        return {"active_snapshot": ruled(lambda: book.rollback(rule_id, who.actor))}
+    def rules_rollback(rule_id: str, user: str = Depends(need("approver"))):
+        return {"active_snapshot": ruled(lambda: book.rollback(rule_id, user))}
 
     return app

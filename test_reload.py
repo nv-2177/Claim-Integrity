@@ -376,7 +376,8 @@ def test_disagreeing_sample_cases_block_the_swap(tmp_path, engine_and_store, mon
 
 def test_api(tmp_path, sample, engine_and_store):
     _, store = engine_and_store
-    client = TestClient(app.create_app(str(store.root), str(tmp_path / "incoming")))
+    from test_fixes import signed_in
+    client = signed_in(TestClient(app.create_app(str(store.root), str(tmp_path / "incoming"))), store)
     assert client.get("/health").json()["status"] == "ok"
     sent = client.post("/claims/stream", json={"lines": [line("Z1002"), line("bad")]}).json()["results"]
     assert [r["disposition"] for r in sent] == ["PAY", "QUARANTINED"] and sent[1]["reason"]

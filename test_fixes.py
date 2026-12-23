@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app
+import auth
 import ingest
 import stream
 from engine import Engine
@@ -31,6 +32,14 @@ def store(tmp_path, sample):
     return s
 
 
+def signed_in(client, store, name="release-manager", roles=("approver",)):
+    """Sign the client in; release and snapshot changes need the approver role."""
+    auth.Auth(store.root / "auth.db").add_user(name, "correct horse battery", list(roles))
+    token = client.post("/auth/login", json={"user": name, "password": "correct horse battery"}).json()["token"]
+    client.headers["Authorization"] = "Bearer " + token
+    return client
+
+
 def row(code="Z4001", units="5", ben="b", mods="", dos="2027-02-01", line_id="1", source="practitioner"):
     return dict(claim_id="c", line_id=line_id, beneficiary=ben, provider="p", dos=dos,
                 source=source, code=code, modifiers=mods, units=units)
@@ -38,7 +47,7 @@ def row(code="Z4001", units="5", ben="b", mods="", dos="2027-02-01", line_id="1"
 
 # 1. a refused folder must not leak its good half into a later snapshot
 def test_refused_folder_registers_nothing_and_never_goes_live(tmp_path, sample, store):
-    client = TestClient(app.create_app(str(store.root), str(tmp_path / "incoming")))
+    client = signed_in(TestClient(app.create_app(str(store.root), str(tmp_path / "incoming"))), store)
     bad = tmp_path / "incoming" / "bad"
     shutil.copytree(sample, bad)
     mue = bad / "2027Q1" / "mue_pra" / "sample.csv"
