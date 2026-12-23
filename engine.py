@@ -85,7 +85,10 @@ class Engine:
         text = {c: pl.col(c).fill_null("").str.strip_chars() for c in COLUMNS if c != "modifiers"}
         f = frame.with_columns(**text).with_columns(
             source=pl.col("source").str.to_lowercase(), code=pl.col("code").str.to_uppercase(),
-            mods=pl.col("modifiers").fill_null("").str.to_uppercase().str.extract_all(r"\S+").list.unique())
+            raw_code=pl.col("code"),
+            mods=pl.col("modifiers").fill_null("").str.to_uppercase().str.extract_all(r"\S+").list.unique(),
+            raw_bad=pl.col("modifiers").fill_null("").str.extract_all(r"\S+").list.eval(
+                ~pl.element().str.contains(r"^[0-9A-Za-z]{2}$")).list.any())
         compact = pl.col("dos").str.replace(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})$", "${1}${2}${3}")
         f = f.with_columns(
             date=pl.when(compact.str.contains(r"^[0-9]{8}$")).then(compact).str.to_date("%Y%m%d", strict=False),
@@ -93,7 +96,7 @@ class Engine:
             .then(pl.col("units")).cast(pl.Float64, strict=False),
             table=pl.col("source").replace_strict({s: i for i, s in enumerate(SOURCES)}, default=None,
                                                   return_dtype=pl.Int8),
-            bad_mods=(pl.col("mods").list.len() > 4) | pl.col("mods").list.eval(
+            bad_mods=(pl.col("mods").list.len() > 4) | pl.col("raw_bad") | pl.col("mods").list.eval(
                 ~pl.element().str.contains(r"^[0-9A-Z]{2}$")).list.any())
         f = f.with_columns(
             qid=pl.col("date").dt.year() * 10 + pl.col("date").dt.quarter(),
@@ -103,7 +106,8 @@ class Engine:
         return f.with_columns(quarantine=(
             pl.when(missing).then(pl.lit("MISSING_FIELD"))
             .when(pl.col("table").is_null()).then(pl.lit("BAD_SOURCE"))
-            .when(~pl.col("code").str.contains(r"^([0-9]{4}[0-9A-Z]|[A-Z][0-9]{4})$")).then(pl.lit("BAD_CODE"))
+            .when(~pl.col("code").str.contains(r"^([0-9]{4}[0-9A-Z]|[A-Z][0-9]{4})$")
+                  | ~pl.col("raw_code").str.contains(r"^([0-9]{4}[0-9A-Za-z]|[A-Za-z][0-9]{4})$")).then(pl.lit("BAD_CODE"))
             .when(pl.col("bad_mods")).then(pl.lit("BAD_MODIFIER"))
             .when(~pl.col("qty").is_between(1, 99999).fill_null(False)).then(pl.lit("BAD_UNITS"))
             .when(pl.col("date").is_null()).then(pl.lit("BAD_DATE"))

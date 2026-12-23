@@ -70,10 +70,12 @@ def validate(line: ClaimLine, tables: Tables):
     source, code = text["source"].lower(), text["code"].upper()
     if source not in TABLE_OF:
         return Quarantine.BAD_SOURCE, None
-    if not re.fullmatch(r"[0-9]{4}[0-9A-Z]|[A-Z][0-9]{4}", code):
+    if not re.fullmatch(r"[0-9]{4}[0-9A-Za-z]|[A-Za-z][0-9]{4}", text["code"]):
         return Quarantine.BAD_CODE, None
     modifiers = {m.strip().upper() for m in line.modifiers if m.strip()}
-    if len(modifiers) > 4 or not all(re.fullmatch(r"[0-9A-Z]{2}", m) for m in modifiers):
+    raw = [m.strip() for m in line.modifiers if m.strip()]
+    if (len(modifiers) > 4 or not all(re.fullmatch(r"[0-9A-Z]{2}", m) for m in modifiers)
+            or not all(re.fullmatch(r"[0-9A-Za-z]{2}", m) for m in raw)):
         return Quarantine.BAD_MODIFIER, None
     if not re.fullmatch(r"[0-9]+(\.0+)?", text["units"]) or not 1 <= float(text["units"]) <= 99999:
         return Quarantine.BAD_UNITS, None

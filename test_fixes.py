@@ -96,3 +96,25 @@ def test_wide_group_matches_reference(store):
     for r in want:
         assert fired.get(r.sequence_id, set()) == {(e.edit_type.value, e.rule_id) for e in r.edits}
     assert any(r.edits for r in want[:4])
+
+
+# 3. only ASCII modifiers and codes are valid; unicode case folding must not forge them
+@pytest.mark.parametrize("field, value, reason", [
+    ("mods", "xſ", "BAD_MODIFIER"), ("mods", "ß", "BAD_MODIFIER"), ("mods", "ﬁ", "BAD_MODIFIER"),
+    ("mods", "Rı", "BAD_MODIFIER"), ("code", "1234ı", "BAD_CODE"), ("code", "Z1００1", "BAD_CODE"),
+    ("mods", "xs", None), ("mods", "XS", None), ("code", "z4001", None)])
+def test_non_ascii_lookalikes_are_quarantined(store, field, value, reason):
+    import reference
+    from schemas import ClaimLine
+    r = row(code=value if field == "code" else "Z1004", units="1", mods=value if field == "mods" else "")
+    out = _engine(store).run(_frame([r])).results
+    assert out["quarantine"][0] == reason
+    ref = reference.evaluate(store.load(store.active()), [ClaimLine(
+        r["claim_id"], r["line_id"], r["beneficiary"], r["provider"], r["dos"], r["source"], r["code"],
+        tuple(r["modifiers"].split()), r["units"], 1)])[0]
+    assert (ref.quarantine_reason.value if ref.quarantine_reason else None) == reason
+
+
+def test_lookalike_modifier_cannot_bypass_an_edit(store):
+    out = _engine(store).run(_frame([row("Z1003", "1"), row("Z1004", "1", mods="xſ", line_id="2")])).results
+    assert out["quarantine"].to_list() == [None, "BAD_MODIFIER"]
