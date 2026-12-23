@@ -25,3 +25,5 @@ tbody tr.pick { cursor: pointer; } tbody tr.pick:hover { background: var(--bg); 
 pre { background: var(--bg); padding: .5rem; overflow: auto; border-radius: 4px; max-height: 24rem; }
 .card { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; margin: .4rem 0; }
 label { display: inline-block; margin-right: .8rem; } #loginForm label { display: block; margin: .5rem 0; }
+
+tr.changed td { background: #fff8c5; font-weight: 600; } tr.same td { color: var(--mute); }

@@ -342,6 +342,30 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
     def rules_history(rule_id: str, user: str = Depends(need(*ANY))):
         return ruled(lambda: book.history(rule_id))
 
+    @app.get("/rules/{rule_id}/diff")
+    def rules_diff(rule_id: str, a: int, b: int, user: str = Depends(need(*ANY))):
+        return ruled(lambda: book.diff(rule_id, a, b))
+
+    @app.get("/command")
+    def command(user: str = Depends(need(*ANY))):
+        """Everything worth a glance, in one call."""
+        intact, bad, head = store.verify_audit()
+        log = store.audit_log()
+        rules = book.list_rules()
+        by_state: dict[str, int] = {}
+        for r in rules:
+            by_state[r["state"]] = by_state.get(r["state"], 0) + 1
+        active = store.active()
+        held = sorted({r["quarter"] for r in store.releases()})
+        return {"lines_received": ledger.last_sequence(), **ledger.summary(),
+                "rules": {"by_state": by_state, "total": len(rules),
+                          "waiting_for_approval": [{"rule_id": r["rule_id"], "version": r["version"], "author": r["author"]}
+                                                   for r in rules if r["state"] == "tested" and not r["approver"]]},
+                "audit": {"intact": intact, "first_bad_seq": bad, "head": head, "entries": len(log),
+                          "recent": [{"at": e["at"], "actor": e["actor"], "action": e["action"]} for e in log[-6:]][::-1]},
+                "snapshot": {"id": active, "synthetic": store.is_synthetic(), "quarters": held, "releases": len(store.releases()),
+                             "snapshots": len(store.snapshots())}}
+
     @app.get("/rules/{rule_id}/versions/{version}/check")
     def rules_check(rule_id: str, version: int, user: str = Depends(need(*ANY))):
         return ruled(lambda: book.check(rule_id, version))

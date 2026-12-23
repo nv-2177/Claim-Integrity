@@ -78,6 +78,14 @@ class RuleBook:
         return {"rule_id": rule_id, "versions": [{**self._summary(r), "body": json.loads(r["body"])} for r in rows],
                 "events": [{**dict(e), "detail": json.loads(e["detail"])} for e in events]}
 
+    def diff(self, rule_id: str, a: int, b: int) -> dict:
+        """Two versions of one rule, field by field, with the plain-language sentence for each."""
+        ra, rb = self.rule(rule_id, a), self.rule(rule_id, b)
+        da, db_ = R.rule_to_dict(ra), R.rule_to_dict(rb)
+        fields = [{"field": k, "a": da[k], "b": db_[k], "changed": da[k] != db_[k]} for k in da if k not in ("drafted_from",)]
+        return {"rule_id": rule_id, "a": {"version": a, "says": R.describe(ra)}, "b": {"version": b, "says": R.describe(rb)},
+                "fields": fields, "changed_fields": [f["field"] for f in fields if f["changed"]]}
+
     def rule(self, rule_id: str, version: int) -> R.Rule:
         with self.store._transaction() as db:
             row = self._one(db, rule_id, version)

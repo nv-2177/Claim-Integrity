@@ -98,6 +98,18 @@ class Ledger:
                 db.execute("ROLLBACK")
                 raise
 
+    def summary(self, top: int = 10) -> dict:
+        """Outcome counts and the rules that denied or held the most lines, over current decisions."""
+        latest = "JOIN (SELECT seq, MAX(version) v FROM results GROUP BY seq) m ON r.seq=m.seq AND r.version=m.v"
+        with self._db() as db:
+            outcomes = {r[0]: r[1] for r in db.execute(f"SELECT r.disposition, COUNT(*) FROM results r {latest} GROUP BY 1")}
+            edits = db.execute(
+                f"SELECT json_extract(e.value,'$.rule_id') rid, json_extract(e.value,'$.kind') kind, COUNT(DISTINCT r.seq) n "
+                f"FROM results r {latest}, json_each(r.record,'$.edits') e "
+                f"WHERE json_extract(e.value,'$.kind') IN ('PTP','MUE','CUSTOM','CUSTOM_REVIEW') "
+                f"GROUP BY rid, kind ORDER BY n DESC, rid LIMIT ?", (top,)).fetchall()
+        return {"outcomes": outcomes, "top_edits": [{"rule_id": r["rid"], "kind": r["kind"], "lines": r["n"]} for r in edits]}
+
     def line(self, seq: int) -> dict | None:
         with self._db() as db:
             row = db.execute("SELECT * FROM lines WHERE seq=?", (seq,)).fetchone()

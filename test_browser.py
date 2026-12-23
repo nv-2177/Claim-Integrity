@@ -110,6 +110,11 @@ def test_every_control_works_in_a_real_browser(server, browser, tmp_path):
     sign_in(page, url, "ann")
     assert "ann (author)" in page.inner_text("#who")
 
+    # Command center is the landing page
+    page.locator("#ccCards .card").first.wait_for()
+    assert "Lines received" in page.inner_text("#ccCards") and "Audit chain" in page.inner_text("#ccCards")
+    page.click("#ccRefresh")
+
     # Claims: send lines, see the table, open a trace, download a certificate
     tab(page, "claims")
     page.fill("#claimText", "c1,1,b1,p,2027-02-01,practitioner,Z4001,,9\nc1,2,b2,p,2027-02-01,practitioner,Z1001,,1\nc1,3,b2,p,2027-02-01,practitioner,Z1002,,1\nc1,4,b3,p,2027-02-01,practitioner,Z1003,,1\nc1,5,b3,p,2027-02-01,practitioner,Z1004,59,1")
@@ -134,6 +139,17 @@ def test_every_control_works_in_a_real_browser(server, browser, tmp_path):
     assert "Z4001" in page.input_value("#draftJson")
     assert "Saved" in click(page, "#saveDraft")
     page.wait_for_selector("#ruleDetail:not([hidden])")
+    # a second version of the same rule (limit 1 becomes 4), then the side-by-side diff
+    edited = page.input_value("#draftJson")
+    assert '"min_units": 2' in edited
+    page.fill("#draftJson", edited.replace('"min_units": 2', '"min_units": 4'))
+    assert "version 2" in click(page, "#saveDraft")
+    page.wait_for_selector("#diffA option >> nth=1", state="attached")
+    page.select_option("#diffA", "1"); page.select_option("#diffB", "2")
+    page.click("#diffGo")
+    page.locator("#diffOut tr.changed").first.wait_for()
+    assert "min_units" in page.inner_text("#diffOut tr.changed >> nth=0") or "min_units" in page.inner_text("#diffOut")
+    assert page.locator("#diffOut tr.changed").count() == 2      # min_units and version
     page.click("#loadRules")
     page.wait_for_selector("#ruleTable tbody tr")
     page.click("#ruleTable tbody tr")
@@ -143,7 +159,7 @@ def test_every_control_works_in_a_real_browser(server, browser, tmp_path):
     page.wait_for_selector("text=Passed:")
     page.click("text=Simulate…")
     page.wait_for_selector("#sim:not([hidden])")
-    assert page.input_value("#simVer") == "1" and page.input_value("#simRule")
+    assert page.input_value("#simVer") == "2" and page.input_value("#simRule")
     page.click("#simRecent")
     playwright.expect(page.locator("#simText")).not_to_have_value("")
     page.click("#simRun")

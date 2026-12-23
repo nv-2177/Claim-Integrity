@@ -51,7 +51,7 @@ async function enter() {
   $("login").hidden = true; $("tabs").hidden = false;
   clear($("who")).append(`${me.user} (${me.roles.join(", ")}) `, el("button", { onclick: async () => {
     await act(() => call("POST", "/auth/logout")); signOut(); } }, "Sign out"));
-  show("claims"); say("");
+  show("command"); say("");
 }
 $("loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -63,10 +63,34 @@ $("loginForm").addEventListener("submit", async (event) => {
 function show(name) {
   document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== name));
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
-  ({ claims: loadLines, rules: loadRules, releases: loadReleases, evidence: loadAudit, proof: loadSnaps }[name] || (() => {}))();
+  ({ command: loadCommand, claims: loadLines, rules: loadRules, releases: loadReleases, evidence: loadAudit, proof: loadSnaps }[name] || (() => {}))();
 }
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
 const can = (role) => me && me.roles.includes(role);
+
+// command center ------------------------------------------------------------------
+$("ccRefresh").addEventListener("click", loadCommand);
+function stat(label, value, cls = "") { return el("div", { class: "card" }, el("div", { class: "note" }, label), el("b", { class: cls }, value)); }
+async function loadCommand() {
+  const c = await act(() => call("GET", "/command"));
+  if (!c) return;
+  const cards = clear($("ccCards")); cards.style.display = "grid"; cards.style.gridTemplateColumns = "repeat(auto-fit, minmax(190px, 1fr))"; cards.style.gap = ".5rem";
+  cards.append(stat("Lines received", c.lines_received),
+    stat("Active snapshot", c.snapshot.id + (c.snapshot.synthetic ? " (made-up data)" : "")),
+    stat("Quarters held", c.snapshot.quarters.join(", ")),
+    stat("Audit chain", c.audit.intact ? `intact, ${c.audit.entries} entries` : "BROKEN at " + c.audit.first_bad_seq, c.audit.intact ? "ok" : "bad"),
+    stat("Rules", `${c.rules.total} (` + (Object.entries(c.rules.by_state).map(([k, v]) => `${v} ${k}`).join(", ") || "none") + ")"),
+    stat("Releases / snapshots", `${c.snapshot.releases} / ${c.snapshot.snapshots}`));
+  const out = clear($("ccOutcomes"));
+  for (const k of ["PAY", "DENY", "NOT_EVALUABLE", "QUARANTINED"]) out.append(el("span", { class: "card" }, outcome(k), "  ", c.outcomes[k] || 0), " ");
+  const body = clear($("ccEdits").tBodies[0]);
+  for (const e of c.top_edits) body.append(el("tr", {}, el("td", {}, e.rule_id), el("td", {}, e.kind), el("td", {}, e.lines)));
+  const w = clear($("ccWaiting"));
+  for (const r of c.rules.waiting_for_approval) w.append(el("li", {}, `${r.rule_id} v${r.version}, written by ${r.author}`));
+  if (!c.rules.waiting_for_approval.length) w.append(el("li", { class: "note" }, "nothing is waiting"));
+  const recent = clear($("ccRecent"));
+  for (const e of c.audit.recent) recent.append(el("li", {}, `${e.at}  ${e.actor}: ${e.action}`));
+}
 
 // claims ------------------------------------------------------------------------
 const FIELDS = ["claim_id", "line_id", "beneficiary", "provider", "dos", "source", "code", "modifiers", "units"];
@@ -174,11 +198,29 @@ async function openRule(id, version) {
   button("Activate", "approver", () => change(base + "/activate", "Activated", id, version));
   button("Retire", "approver", () => change(base + "/retire", "Retired", id, version));
   button("Roll back to the earlier active version", "approver", () => change(`/rules/${encodeURIComponent(id)}/rollback`, "Rolled back", id, version));
+  for (const id of ["diffA", "diffB"]) {
+    const sel = clear($(id));
+    for (const x of h.versions) sel.append(el("option", { value: x.version }, "v" + x.version + " (" + x.state + ")"));
+  }
+  $("diffA").value = h.versions.length > 1 ? h.versions[h.versions.length - 2].version : version; $("diffB").value = version;
+  clear($("diffOut"));
   const hist = clear($("rdHistory"));
   hist.append(kv({ state: v.state, author: v.author, approver: v.approver, says: v.description, citation: v.citation, body: v.body }));
   hist.append(el("h3", {}, "Events"));
   for (const e of h.events) hist.append(el("div", { class: "card" }, `v${e.version} ${e.at} ${e.actor}: ${e.event}`, e.detail && Object.keys(e.detail).length ? " " + JSON.stringify(e.detail) : ""));
 }
+$("diffGo").addEventListener("click", async () => {
+  if (!picked) return;
+  const r = await act(() => call("GET", `/rules/${encodeURIComponent(picked.id)}/diff?a=${$("diffA").value}&b=${$("diffB").value}`));
+  if (!r) return;
+  const out = clear($("diffOut"));
+  out.append(el("p", {}, el("b", {}, `v${r.a.version}: `), r.a.says), el("p", {}, el("b", {}, `v${r.b.version}: `), r.b.says));
+  const table = el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Field"), el("th", {}, "Version " + r.a.version), el("th", {}, "Version " + r.b.version))));
+  const body = el("tbody");
+  for (const f of r.fields) body.append(el("tr", { class: f.changed ? "changed" : "same" }, el("td", {}, f.field), el("td", {}, JSON.stringify(f.a)), el("td", {}, JSON.stringify(f.b))));
+  table.append(body); out.append(table);
+  out.append(el("p", { class: "note" }, r.changed_fields.length ? `${r.changed_fields.length} field(s) differ.` : "The two versions are identical."));
+});
 async function change(url, msg, id, version) {
   const r = await act(() => call("POST", url, {}), msg);
   await loadRules(); openRule(id, version);

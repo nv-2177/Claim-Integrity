@@ -253,3 +253,43 @@ def test_a_reset_while_attacks_run_does_not_break_either(tmp_path, sample):
         breaker.reset()
     worker.join()
     assert not errors
+
+
+# command center and rule version diff -----------------------------------------------------------
+def test_command_center_numbers_match_what_was_done(api, store):
+    api.post("/rules", json={"rule": {"rule_id": "CC-1", "codes": ["Z4001"], "min_units": 2, "action": "DENY", "citation": "x"}})
+    send(api, row("Z4001", "9", ben="a", line_id="1"), row("Z4001", "1", ben="b", line_id="1"),
+         row("Z1001", "1", ben="c", line_id="1"), row("Z1002", "1", ben="c", line_id="2"), row("bad", "1", ben="d", line_id="1"))
+    cc = api.get("/command").json()
+    assert cc["lines_received"] == 5
+    assert cc["outcomes"] == {"DENY": 2, "PAY": 2, "QUARANTINED": 1}
+    assert cc["top_edits"][0]["rule_id"] in ("MUE-PRA-Z4001", "PTP-PRA-Z1001-Z1002") and sum(t["lines"] for t in cc["top_edits"]) == 2
+    assert cc["rules"]["by_state"] == {"draft": 1} and cc["rules"]["waiting_for_approval"] == []
+    assert cc["audit"]["intact"] is True and cc["audit"]["entries"] > 0
+    assert cc["snapshot"]["id"] == store.active() and cc["snapshot"]["synthetic"] is True
+    assert {"2026Q4", "2027Q1"} <= set(cc["snapshot"]["quarters"])
+    api.headers.pop("Authorization")
+    assert api.get("/command").status_code == 401
+
+
+def test_command_center_lists_rules_waiting_for_a_second_person(api):
+    api.post("/rules", json={"rule": {"rule_id": "CC-2", "codes": ["Z4001"], "min_units": 2, "action": "DENY", "citation": "x"}})
+    assert api.post("/rules/CC-2/versions/1/test").json()["passed"]
+    cc = api.get("/command").json()
+    assert cc["rules"]["waiting_for_approval"] == [{"rule_id": "CC-2", "version": 1, "author": "eve"}]
+
+
+def test_rule_diff_shows_every_changed_field_side_by_side(api):
+    base = {"rule_id": "DF-1", "codes": ["Z4001"], "min_units": 2, "action": "DENY", "citation": "x"}
+    api.post("/rules", json={"rule": base})
+    api.post("/rules", json={"rule": {**base, "min_units": 3, "providers": ["P9"], "action": "REVIEW"}})
+    d = api.get("/rules/DF-1/diff", params={"a": 1, "b": 2}).json()
+    changed = {f["field"]: (f["a"], f["b"]) for f in d["fields"] if f["changed"]}
+    assert changed == {"min_units": (2, 3), "providers": ([], ["P9"]), "action": ("DENY", "REVIEW"), "version": (1, 2)}
+    assert d["a"]["says"].startswith("Deny") and d["b"]["says"].startswith("Review")
+    unchanged = [f["field"] for f in d["fields"] if not f["changed"]]
+    assert "codes" in unchanged and "citation" in unchanged
+    same = api.get("/rules/DF-1/diff", params={"a": 2, "b": 2}).json()
+    assert not any(f["changed"] for f in same["fields"])
+    assert api.get("/rules/DF-1/diff", params={"a": 1, "b": 9}).status_code == 409
+    assert api.get("/rules/NOPE/diff", params={"a": 1, "b": 2}).status_code == 409

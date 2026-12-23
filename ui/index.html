@@ -10,7 +10,8 @@
 <header>
   <h1>PRECEPT</h1>
   <nav id="tabs" hidden>
-    <button data-tab="claims" class="on">Claims</button>
+    <button data-tab="command" class="on">Command center</button>
+    <button data-tab="claims">Claims</button>
     <button data-tab="rules">Rule studio</button>
     <button data-tab="sim">Simulator</button>
     <button data-tab="releases">Releases</button>
@@ -31,6 +32,18 @@
     <button>Sign in</button>
   </form>
   <p class="note">Made-up data only. Nothing here is a coding or billing instruction.</p>
+</main>
+
+<main id="command" class="tab" hidden>
+  <section>
+    <h2>Command center <button id="ccRefresh">Refresh</button></h2>
+    <div id="ccCards"></div>
+    <h3>Lines by outcome</h3><div id="ccOutcomes"></div>
+    <h3>Edits that fired on the most lines</h3>
+    <table id="ccEdits"><thead><tr><th>Rule</th><th>Kind</th><th>Lines</th></tr></thead><tbody></tbody></table>
+    <h3>Waiting for a second person to approve</h3><ul id="ccWaiting"></ul>
+    <h3>Recent changes</h3><ul id="ccRecent"></ul>
+  </section>
 </main>
 
 <main id="claims" class="tab" hidden>
@@ -74,6 +87,10 @@
     <h2>Rule <span id="rdName"></span> version <span id="rdVer"></span></h2>
     <div id="rdActions"></div>
     <div id="rdResult"></div>
+    <h3>Compare versions</h3>
+    <label>A <select id="diffA"></select></label> <label>B <select id="diffB"></select></label>
+    <button id="diffGo">Compare</button>
+    <div id="diffOut"></div>
     <h3>History</h3>
     <div id="rdHistory"></div>
   </section>
