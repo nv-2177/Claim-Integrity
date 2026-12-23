@@ -8,6 +8,15 @@ load and reconcile, but MUE files and DE-SynPUF claims were not available, so no
 on real data. Read [LIMITATIONS.md](LIMITATIONS.md) before trusting any number. Measured results:
 [PROGRESS.md](PROGRESS.md). Open items: [GAPS.md](GAPS.md). Five-minute walkthrough: [DEMO.md](DEMO.md).
 
+## What already exists elsewhere
+
+This is not a claim to be first or better. CMS publishes the NCCI PTP and MUE files and a policy manual, and its
+own claim systems apply them. Commercial claim-editing products and general business-rule engines (Drools is one
+open-source example) already let payers write, version and test rules. I did not survey them, and nothing here is
+a comparison. What this project tries to add, and you can check against its tests, is narrower: a date-of-service
+table version in every edit, rules that can only add scrutiny to CMS edits, approval and generated tests as gates, and
+decisions that carry a certificate a separate script can check. Whether that is useful is for you to judge.
+
 ## Run the tests (Python 3.14)
 
 ```

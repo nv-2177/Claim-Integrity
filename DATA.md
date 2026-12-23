@@ -113,3 +113,44 @@ before the Phase 3 gate.
 - `gold_cases.csv`: one row per claim line. `expected_edits` is `KIND:rule_id@version`,
   separated by `;`, where KIND is `PTP`, `MUE`, `BYPASS` or `CYCLE`. Reviewers put their name in
   `reviewer`; `make_cases.py` keeps it only while the case is unchanged.
+
+## Data sourcing, cleaning and validation
+
+PS3 asks that sourcing, cleaning and validation be documented. This is what was done, what was not, and where the numbers come from. No CMS file, row or description is stored in this repository; the files stay outside it.
+
+### Sourcing
+
+| Data | Where it came from | Status |
+|---|---|---|
+| NCCI PTP, practitioner and hospital outpatient, quarterly | Public CMS NCCI files, downloaded by the team into a folder outside the repository (`~/precept-data/ncci/<quarter>/`). Each table arrives as four parts (`f1` to `f4`) in both `.txt` and `.xlsx` | Loaded for 2027Q1 PRA and OPH and 2026Q4 PRA. **2026Q4 OPH part f1 was not provided**, so that table was not loaded |
+| NCCI MUE, practitioner, outpatient and DME | Public CMS MUE files | **Not provided for any quarter.** Real MUE has never been loaded |
+| DE-SynPUF claims | CMS public synthetic Medicare claims | **Not provided** (the folder is empty). The reader exists and is tested on made-up rows only (D-30 to D-32) |
+| Sample tables, benchmark tables and claim stream, test cases | Made up by `ingest.py --sample`, `bench.py`, `make_cases.py`. All codes are in the made-up ranges `Z0000-Z9999` and `Y0000-Y1999` | Everything measured in this repository uses these |
+
+Rules and interpretations come from the sources listed at the top of this file. Where a Medicare source was silent the decision is labelled OUR-ASSUMPTION.
+
+### Cleaning (what is changed before a row is used)
+
+- The `.xlsx` twins are not read; only the `.txt` files are. A second copy of one file (`ccipra-v323r0-f1 2`) was compared byte for byte with the original and set aside, because loading both would duplicate the rows.
+- Files are decoded as UTF-8, a byte-order mark is dropped, and a file containing a NUL byte is refused as binary.
+- The preamble (copyright and column-title lines, 6 per PTP part) is skipped. Data starts at the first row that looks like data in any way, so a damaged first row is validated and refused instead of being mistaken for a header. Blank lines are counted and skipped.
+- An empty deletion date or `*` means the edit has no end (stored as 99991231). Codes are kept as published and compared case-folded and trimmed (D-22). Nothing else is altered: no row is dropped, repaired or guessed.
+- The four parts of a table are joined into one release. They are not de-duplicated, because an overlap between parts would be a data problem to report, not hide.
+
+### Validation (what makes a file refuse)
+
+One bad row refuses the whole release, and a refused folder registers nothing (D-37). Refusal reasons, with the file and row number but never the row text: FIELD_COUNT, BAD_CODE, SAME_CODE, BAD_EFFECTIVE_DATE, BAD_DELETION_DATE, DELETION_BEFORE_EFFECTIVE, BAD_INDICATOR (PTP); BAD_CODE, BAD_VALUE, BAD_MAI, NO_HEADER_ROW (MUE); BINARY_FILE, NO_DATA_ROWS, UNRECOGNISED_FILE. Every release is checked to reconcile: lines = preamble + blank + data rows = rows stored. Stored arrays are content-hashed and the hash is checked on every load (the break-it demo flips one byte to show it). An optional `manifest.json` can pin the expected row count of each release. The number of codes on possible edit loops is counted at ingestion (D-29).
+
+### What the real PTP files showed (counts only)
+
+| Release | Parts | Lines | Preamble | Data rows stored | Refused rows | Codes on possible loops |
+|---|---|---|---|---|---|---|
+| 2027Q1 PTP PRA | 4 | 2,641,880 | 24 | 2,641,856 | 0 | 7,540 |
+| 2027Q1 PTP OPH | 4 | 1,871,959 | 24 | 1,871,935 | 0 | 7,066 |
+| 2026Q4 PTP PRA | 4 | 2,637,669 | 24 | 2,637,645 | 0 | 7,534 |
+
+All three reconcile. An independent line count of the data-like rows in the 2027Q1 PRA parts also gave 2,641,856. These show the loader handles the real format; they say nothing about whether the edits are decided correctly, because no real MUE table or real claim has been run.
+
+### Validating the engine itself
+
+Two engines written separately from this file are compared on 120,000+ random lines and on every generated rule test. Expected-edit sets A (326 cases) and C (53) are written by the team's AI from these decisions and have **no human reviewer yet**; set B (real-row cases) has 20 PTP cases built from the real rows and 0 MUE cases, none checked by hand. See LIMITATIONS.md.
