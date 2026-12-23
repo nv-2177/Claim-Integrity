@@ -42,6 +42,14 @@ def test_the_worst_run_is_the_worst_of_cold_and_warm():
     assert any(f"{worst:.2f} s" in e for e in by_key(scorecard.build(HERE))["throughput"]["evidence"] if e.startswith("Made-up"))
 
 
+def test_the_speed_runs_carry_the_measured_seconds_and_the_limit():
+    speed = scorecard.build(HERE)["speed"]
+    read = lambda f: json.loads((HERE / f).read_text())
+    assert speed["limit_s"] == 60 and len(speed["runs"]) == 4
+    assert [r["seconds"] for r in speed["runs"]][2:] == [read("bench_full_path_results.json")["process_wall_s"]["worst"], read("bench_api_results.json")["total_s"]]
+    assert all(r["name"] and r["machine"] for r in speed["runs"])
+
+
 def test_an_accuracy_file_from_other_cases_is_called_stale(tmp_path):
     for f in list(HERE.glob("*results.json")) + [HERE / n for n in ("gold_cases.csv", "engine.py", "engine_rules.py", ".coveragerc")]:
         shutil.copy(f, tmp_path)

@@ -87,7 +87,7 @@ a minute before showing it. Six wrong passwords lock a name for five minutes, an
 
 ## What is on the screens
 
-Overview (**the five judged criteria**, each with its measured value, source file and what is not proven) ·
+Overview (move a date of service and see which quarter's table decides the line; the benchmark times against the 60-second limit; **the five judged criteria**, each with its measured value, source file and what is not proven) ·
 Claims (send lines, trace every edit, download a **decision certificate**) · Quarters and hot reload (every quarter side by side,
 **load a new quarter while claims run**, roll back and see **which results the bad release affected**) · Rule studio (plain-language
 draft or form, said back in words, conflict check, generated tests, approval, shadow, activate, rollback) · Simulator · Audit log (chain, stored decisions) · Proof (**judge challenge**: both

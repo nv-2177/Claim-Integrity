@@ -4,6 +4,7 @@ Made-up data only. Start the service (README; set `PRECEPT_API_KEY`: the page it
 
 | Min | Do | Say |
 |---|---|---|
+| before 0:00 | Overview, while people settle: drag the date across the quarters | "Same claim, different date, different table. The date of service decides, never today." |
 | 0:00 | Claims tab: press the first three examples and **Decide** each | "A line over its unit limit, a pair that can't be billed together, a clean line. Every outcome has a reason: PAY, DENY, NOT_EVALUABLE or QUARANTINED." |
 | 0:45 | Click the DENY row; read the trace | "The edit, its rule id, the quarter and the table release it came from. The quarter is the date of service, not today." |
 | 1:15 | **Download decision certificate**; in a terminal run `python verify.py certificate-<n>.json`, then change one character in the file and run it again | "Valid. Now one byte changed: rejected. The checker imports nothing from our code." |

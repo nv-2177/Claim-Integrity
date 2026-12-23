@@ -103,7 +103,20 @@ CRITERIA = (
 )
 
 
+def _speed(root: Path) -> dict:
+    """The worst run of each benchmark, for the chart against the 60-second limit."""
+    runs = []
+    for name, file, seconds in (("Real 2027Q1 tables, Parquet in", "bench_real_results.json", _worst),
+                                ("Made-up tables, Parquet in", "bench_results.json", _worst),
+                                ("Made-up tables, CSV in, explanations written", "bench_full_path_results.json", lambda r: r["process_wall_s"]["worst"]),
+                                ("Made-up tables, through the web API, one client", "bench_api_results.json", lambda r: r["total_s"])):
+        saved = _read(root, file)
+        if saved:
+            runs.append({"name": name, "file": file, "seconds": seconds(saved), "machine": _where(saved["machine"])})
+    return {"limit_s": 60, "runs": runs}
+
+
 def build(root: Path) -> dict:
     root = Path(root)
-    return {"criteria": [{"key": key, "name": name, "weight": weight, "tab": tab, "files": list(files), **make(root)}
+    return {"speed": _speed(root), "criteria": [{"key": key, "name": name, "weight": weight, "tab": tab, "files": list(files), **make(root)}
                          for key, name, weight, tab, make, files in CRITERIA]}

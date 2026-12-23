@@ -48,11 +48,53 @@ def test_a_new_quarter_loads_while_claims_run_and_the_old_claim_keeps_its_table(
     out = page.inner_text("#liveOut")
     numbers = {k: int(page.get_attribute(f"#liveOut [data-n={k}]", "data-v")) for k in ("sent", "answered", "lost", "duplicated", "during")}
     assert numbers["sent"] == numbers["answered"] > 0 and numbers["lost"] == numbers["duplicated"] == 0 and numbers["during"] > 0, out
+    assert page.locator("#liveOut .bar.old").count() > 0 and page.locator("#liveOut .bar.new").count() > 0
     before, after = page.locator("#liveOut .story-old .step"), page.locator("#liveOut .story-new .step")
     assert before.count() == 2 and all("DENY" in t and "2027Q1" in t for t in before.all_inner_texts())      # same claim, same table
     assert "NOT_EVALUABLE" in after.nth(0).inner_text() and "PAY" in after.nth(1).inner_text()
     expect(page.locator("#quarterBoard thead th")).to_have_count(5)
     assert "2027Q2" in page.inner_text("#quarterBoard thead")
+
+
+def test_the_date_of_service_picks_the_table_on_the_first_screen(page):
+    sign_in(page, page.url_base, "ann")
+    expect(page.locator("#dayQuarters .quarter").first).to_contain_text("2026Q3")
+    def pick(day, units):
+        page.fill("#dayUnits", units)
+        page.evaluate("""d => { const r = document.getElementById('dayPick');
+            r.value = Math.round((Date.parse(d) - Date.parse(r.dataset.start)) / 864e5); r.dispatchEvent(new Event('input', {bubbles: true})); }""", day)
+        expect(page.locator("#dayResult")).to_have_attribute("data-key", f"{day} {units}")
+        return page.inner_text("#dayResult")
+    denied = pick("2026-08-01", "3")
+    assert "DENY" in denied and "MUE-PRA-Z4001" in denied and "2026Q3 release 1" in denied and "Both engines agree" in denied
+    assert "2027Q1 release 1" in pick("2027-03-31", "3")
+    assert "PAY" in pick("2027-03-31", "2")
+    before = page.evaluate("fetch('/health').then(r => r.json()).then(r => r.lines_received)")
+    pick("2026-10-01", "3")
+    assert page.evaluate("fetch('/health').then(r => r.json()).then(r => r.lines_received)") == before   # trying a date stores nothing
+
+
+def test_the_speed_chart_shows_every_run_against_the_limit(page):
+    sign_in(page, page.url_base, "ann")
+    expect(page.locator("#speed .run")).to_have_count(4)
+    over = page.locator("#speed .run.over")
+    expect(over).to_have_count(1)
+    assert "over the 60 s limit" in over.inner_text()
+
+
+def test_claim_lines_are_edited_in_a_grid_and_the_text_follows(page):
+    sign_in(page, page.url_base, "zed")
+    tab(page, "claims")
+    page.fill("#claimText", "g1,1,gridpat,p,2027-02-01,practitioner,Z1003,,1")
+    page.click("#addLine")
+    expect(page.locator("#claimGrid tbody tr")).to_have_count(2)
+    page.fill("#claimGrid tbody tr:nth-child(2) [data-f=code]", "Z1004")
+    page.fill("#claimGrid tbody tr:nth-child(2) [data-f=modifiers]", "59")
+    assert page.input_value("#claimText").splitlines()[1] == "g1,2,gridpat,p,2027-02-01,practitioner,Z1004,59,1"
+    assert "Decided 2 line(s)" in click(page, "#sendClaims")
+    expect(page.locator("#decided .decision")).to_have_count(2)
+    page.click("#claimGrid tbody tr:nth-child(2) button")
+    expect(page.locator("#claimGrid tbody tr")).to_have_count(1)
 
 
 def test_a_rule_is_written_in_a_form_and_the_words_follow(page):

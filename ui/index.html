@@ -39,6 +39,22 @@
 </main>
 
 <main id="command" class="tab" hidden>
+  <section id="day" class="hero" hidden>
+    <h2>The date of service picks the table</h2>
+    <p>Move the date. The same claim line is decided by the table of its own quarter, live, by both engines. Nothing is stored.</p>
+    <div id="dayQuarters"></div>
+    <input id="dayPick" type="range" min="0" value="0" aria-label="Date of service">
+    <div class="dayrow">
+      <div><div class="note">Date of service</div><output id="dayText" for="dayPick"></output></div>
+      <label>Units of code Z4001, practitioner <input id="dayUnits" type="number" min="1" max="99" value="3"></label>
+      <div id="dayResult" aria-live="polite"></div>
+    </div>
+  </section>
+  <section>
+    <h2>One million lines against the 60-second limit</h2>
+    <div id="speed"></div>
+    <p class="note">Worst run of each, on one scale. The dashed line is the 60-second limit.</p>
+  </section>
   <section>
     <h2>The five judged criteria</h2>
     <p class="note">Measured values come from the result files in the repository. Each row also says what is still open.</p>
@@ -47,7 +63,7 @@
   <section>
     <h2>This service now <button id="ccRefresh">Refresh</button></h2>
     <div id="ccCards" class="stats"></div>
-    <h3>Lines by outcome</h3><div id="ccOutcomes" class="chips"></div>
+    <h3>Lines by outcome</h3><div id="ccOutcomes"></div>
     <h3>Edits that fired on the most lines</h3>
     <table id="ccEdits"><thead><tr><th>Rule</th><th>Kind</th><th>Lines</th></tr></thead><tbody></tbody></table>
     <div class="split">
@@ -61,9 +77,13 @@
   <section>
     <h2>Send lines</h2>
     <div id="examples" class="row" aria-label="Examples"></div>
+    <table id="claimGrid"><thead><tr><th>Patient</th><th>Date of service</th><th>Claim from</th><th>Code</th><th>Modifiers</th><th>Units</th><th></th></tr></thead><tbody></tbody></table>
+    <div class="row"><button id="addLine">Add a line</button></div>
+    <h3>The same lines as text</h3>
     <p class="note">One line per row: claim_id,line_id,beneficiary,provider,dos,source,code,modifiers,units. Modifiers are separated by spaces. Source is practitioner, outpatient or dme.</p>
     <textarea id="claimText" rows="5" spellcheck="false">c1,1,b1,p1,2027-02-01,practitioner,Z4001,,2</textarea>
     <button id="sendClaims" class="primary">Decide</button>
+    <div id="decided"></div>
   </section>
   <section>
     <h2>Recent lines</h2>
