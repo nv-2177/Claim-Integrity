@@ -11,7 +11,7 @@ from test_fixes import row, sample, store  # noqa: F401  (fixtures)
 from test_proof import PASSWORD, api, send  # noqa: F401
 
 HERE = Path(__file__).parent
-FILES = subprocess.run(["git", "ls-files"], capture_output=True, text=True, cwd=HERE).stdout.split()
+FILES = subprocess.run(["git", "ls-files", "-z"], capture_output=True, text=True, cwd=HERE).stdout.split("\0")[:-1]  # -z: a folder name may hold a space
 TEXT = [f for f in FILES if f.endswith((".py", ".md", ".csv", ".js", ".html", ".css", ".yml", ".txt", ".json", ".sh", ".toml"))]
 
 
