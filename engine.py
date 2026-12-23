@@ -15,6 +15,7 @@ COLUMNS = ("claim_id", "line_id", "beneficiary", "provider", "dos", "source", "c
 SOURCES = ("practitioner", "outpatient", "dme")
 TABLE_NAMES = ("PRA", "OPH", "DME")
 CODE_BASE = 36 ** 5
+WIDE_GROUP = 64  # distinct codes in a same-day group above which pairs are found from the table side
 DAY = 100_000_000
 
 ANATOMIC = ("E1 E2 E3 E4 FA F1 F2 F3 F4 F5 F6 F7 F8 F9 TA T1 T2 T3 T4 T5 T6 T7 T8 T9 "
@@ -148,6 +149,44 @@ class Engine:
             mai[rows] = mais[at]
         return over, mai
 
+    @staticmethod
+    def _dense(a: dict, rep: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """All ordered pairs of entries within each (small) group."""
+        if not len(rep):
+            return rep, rep
+        _, start, size = np.unique(a["gid"][rep], return_index=True, return_counts=True)
+        per = np.repeat(size, size)
+        one = np.repeat(np.arange(len(rep)), per)
+        offset = np.arange(per.sum()) - np.repeat(np.cumsum(per) - per, per)
+        two = np.repeat(np.repeat(start, size), per) + offset
+        return rep[one], rep[two]
+
+    def _wide(self, a: dict, rep: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Candidate pairs for big groups, found from the table side so memory follows the
+        table's fan-out, not the square of the group size."""
+        none = np.zeros(0, np.int64)
+        if not len(rep):
+            return none, none
+        keys = a["gid"][rep] * CODE_BASE + a["cid"][rep]  # sorted
+        ks, ls = [none], [none]
+        for (qid, table), index in self.ptp.items():
+            pick = np.flatnonzero((a["qid"][rep] == qid) & (a["table"][rep] == table))
+            if not len(pick) or not len(index.unique):
+                continue
+            first = a["cid"][rep][pick] * CODE_BASE
+            low = np.searchsorted(index.unique, first)
+            high = np.searchsorted(index.unique, first + CODE_BASE)
+            count = high - low
+            owner = np.repeat(pick, count)
+            at = np.arange(count.sum()) - np.repeat(np.cumsum(count) - count, count) + np.repeat(low, count)
+            second = index.unique[at] % CODE_BASE
+            want = a["gid"][rep][owner] * CODE_BASE + second
+            where = np.minimum(np.searchsorted(keys, want), len(keys) - 1)
+            hit = keys[where] == want
+            ks.append(rep[owner[hit]])
+            ls.append(rep[where[hit]])
+        return np.concatenate(ks), np.concatenate(ls)
+
     def _pairs(self, a: dict) -> pl.DataFrame:
         """Every (column-one line, column-two line) with an active edit, and whether bypassed."""
         empty = pl.DataFrame(schema={"k": pl.Int64, "l": pl.Int64, "indicator": pl.Int8})
@@ -158,12 +197,11 @@ class Engine:
         key = a["gid"][rows] * CODE_BASE + a["cid"][rows]
         _, first = np.unique(key, return_index=True)
         rep = rows[first]  # sorted by group, then code
-        _, start, size = np.unique(a["gid"][rep], return_index=True, return_counts=True)
-        per = np.repeat(size, size)
-        one = np.repeat(np.arange(len(rep)), per)
-        offset = np.arange(per.sum()) - np.repeat(np.cumsum(per) - per, per)
-        two = np.repeat(np.repeat(start, size), per) + offset
-        k, l = rep[one], rep[two]
+        _, _, size = np.unique(a["gid"][rep], return_index=True, return_counts=True)
+        wide = np.repeat(size > WIDE_GROUP, size)
+        dense_k, dense_l = self._dense(a, rep[~wide])
+        wide_k, wide_l = self._wide(a, rep[wide])
+        k, l = np.concatenate([dense_k, wide_k]), np.concatenate([dense_l, wide_l])
         pair = a["cid"][k] * CODE_BASE + a["cid"][l]
         hits = []
         for (qid, table), index in self.ptp.items():
