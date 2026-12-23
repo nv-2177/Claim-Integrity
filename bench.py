@@ -13,6 +13,8 @@ Usage: python bench.py [--lines N] [--runs N] [--out bench_results.json] [--work
 from __future__ import annotations
 
 import argparse
+import functools
+import gc
 import hashlib
 import json
 import os
@@ -523,6 +525,22 @@ def wrong_quarter_edits(frame: pl.DataFrame, edits: pl.DataFrame) -> int:
     return edits.join(dos, on="sequence_id").filter(pl.col("quarter") != pl.col("quarter_of_dos")).height
 
 
+def on_its_own_heap(proof):
+    """A full garbage collection stops every thread for as long as the heap is large. Objects that were there
+    before the proof (hundreds of earlier tests, for one) are not the service's, so they are set aside while it
+    runs. Everything the proof itself creates, reloads included, is still collected and still counts."""
+    @functools.wraps(proof)
+    def run(*args, **kwargs):
+        gc.collect()
+        gc.freeze()
+        try:
+            return proof(*args, **kwargs)
+        finally:
+            gc.unfreeze()
+    return run
+
+
+@on_its_own_heap
 def new_quarter_proof(work: Path, lines: int = 1_000_000, ptp_rows: int = PTP_ROWS, batch_lines: int = 5_000,
                       interval: float = 0.15) -> dict:
     """Start with two quarters held. Stream lines dated in them (and a few dated in a third quarter,
@@ -648,6 +666,7 @@ def new_quarter_passed(r: dict) -> bool:
             and r["longest_processing_pause_ms"] < 100)
 
 
+@on_its_own_heap
 def reload_proof(work: Path, lines: int = 1_000_000, reloads: int = 20, ptp_rows: int = PTP_ROWS,
                  batch_lines: int = 5_000, interval: float = 0.75, full_speed: bool = False,
                  real_claims: Path | None = None) -> dict:

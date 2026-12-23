@@ -129,6 +129,29 @@ def test_a_rule_is_written_in_a_form_and_the_words_follow(page):
     assert "version 2" in click(page, "#saveDraft")
 
 
+def test_a_slow_server_never_overwrites_what_was_typed_after_edit(page):
+    """Typing starts right after Edit is pressed; a late answer must not put the old value back."""
+    sign_in(page, page.url_base, "ann")
+    tab(page, "rules")
+    page.click("#blankRule")
+    page.fill("#f_rule_id", "FORM-8"); page.fill("#f_codes", "Z4001"); page.fill("#f_min_units", "2")
+    page.select_option("#f_action", "DENY"); page.fill("#f_citation", "policy 8")
+    assert "Saved FORM-8 version 1" in click(page, "#saveDraft")
+    expect(page.locator("#rdName")).to_have_text("FORM-8")
+    expect(page.locator("#editRule")).to_be_enabled()
+    held = []
+    page.route("**/rules/FORM-8", held.append)                                   # the server is slow from here on
+    page.click("#editRule")
+    page.fill("#f_min_units", "5")
+    page.wait_for_timeout(200)
+    for route in held:
+        route.continue_()
+    page.unroute("**/rules/FORM-8")
+    page.wait_for_timeout(300)
+    assert page.input_value("#f_min_units") == "5" and '"min_units": 5' in page.input_value("#draftJson")
+    assert "Saved FORM-8 version 2" in click(page, "#saveDraft")
+
+
 def test_the_trace_names_the_rule_the_table_version_and_the_reason(page):
     sign_in(page, page.url_base, "zed")
     tab(page, "claims")
