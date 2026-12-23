@@ -102,8 +102,8 @@ def prepare(work: Path, lines: int) -> dict:
     return meta
 
 
-def load_engines(work: Path, snapshots: list[str]):
-    store, cache = Store(work / "store"), {}
+def load_engines(work: Path, snapshots: list[str], store_name: str = "store"):
+    store, cache = Store(work / store_name), {}
     loaded = [store.load(s) for s in snapshots]
     return loaded, [Engine(s, cache) for s in loaded]
 
@@ -242,6 +242,12 @@ def rules_run(work: Path, lines: int, count: int, runs: int, out_file: str) -> i
     by_kind = dict(edits.group_by("kind").len().iter_rows())
     check = verify(loaded, meta["data"], work / "out-rules")
     plain = one_run(Engine(base, {}), meta["data"], work / "out-plain")
+    cold = []
+    for _ in range(min(runs, 3)):  # a new process: open the store, load and verify the snapshot with its rules, build, run
+        child = subprocess.run([sys.executable, __file__, "--cold-child", "--lines", str(lines), "--work", str(work),
+                                "--cold-store", copy.name, "--cold-snapshot", snapshot_id],
+                               capture_output=True, text=True, check=True)
+        cold.append(json.loads(child.stdout.splitlines()[-1]))
     report = {"lines": lines, "rules_requested": count, "rules_active": len(refs), "rules_that_failed_their_tests": failed,
               "rules_that_fired_at_least_once": hits, "edits_by_kind": by_kind, "snapshot": snapshot_id,
               "gates_seconds": round(gates_s, 1), "gate_seconds_by_step": {k: round(v, 1) for k, v in timings.items()},
@@ -249,11 +255,11 @@ def rules_run(work: Path, lines: int, count: int, runs: int, out_file: str) -> i
               "with_rules": summary([r["end_to_end_s"] for r in runs_out]) | {"matching_median_s": round(statistics.median(r["matching_s"] for r in runs_out), 3)},
               "without_rules_end_to_end_s": round(plain["end_to_end_s"], 3),
               "accuracy_on_benchmarked_path": check, "peak_memory_mb": round(peak_memory_mb()),
-              "not_measured": "cold start with rules (a new process) was not timed here"}
+              "cold_with_rules": {k: summary([c[k] for c in cold]) for k in ("load_s", "matching_s", "end_to_end_s")}}
     Path(out_file).write_text(json.dumps(report, indent=1))
     print(json.dumps(report, indent=1))
-    ok = (report["with_rules"]["worst"] < 60 and check["disagreements"] == 0 and not failed and len(refs) == count)
-    print(f"{count} rules: worst end-to-end {report['with_rules']['worst']:.2f}s: {'PASS' if ok else 'FAIL'} (limit 60 s)")
+    ok = (max(report["with_rules"]["worst"], report["cold_with_rules"]["end_to_end_s"]["worst"]) < 60 and check["disagreements"] == 0 and not failed and len(refs) == count)
+    print(f"{count} rules: worst warm {report['with_rules']['worst']:.2f}s, worst cold {report['cold_with_rules']['end_to_end_s']['worst']:.2f}s: {'PASS' if ok else 'FAIL'} (limit 60 s)")
     return 0 if ok else 1
 
 
@@ -261,9 +267,9 @@ def summary(values: list[float]) -> dict:
     return {"median": round(statistics.median(values), 3), "worst": round(max(values), 3)}
 
 
-def cold_child(work: Path, snapshots: list[str], data: str) -> None:
+def cold_child(work: Path, snapshots: list[str], data: str, store_name: str = "store") -> None:
     start = time.perf_counter()
-    _, engines = load_engines(work, snapshots)
+    _, engines = load_engines(work, snapshots, store_name)
     loaded = time.perf_counter() - start
     timing = one_run(engines[0], data, work / "out-cold")
     timing["load_s"] = loaded
@@ -456,6 +462,8 @@ def main() -> int:
     parser.add_argument("--reload", action="store_true", help="run the hot-reload proof instead")
     parser.add_argument("--full-speed", action="store_true", help="with --reload: no pacing, reloads run continuously")
     parser.add_argument("--cold-child", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--cold-store", default="store", help=argparse.SUPPRESS)
+    parser.add_argument("--cold-snapshot", action="append", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.reload:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
@@ -472,6 +480,9 @@ def main() -> int:
         return 0 if ok else 1
     work = Path(args.work)
     work.mkdir(parents=True, exist_ok=True)
+    if args.cold_child and args.cold_snapshot:
+        cold_child(work, args.cold_snapshot, str(work / f"claims-{args.lines}.parquet"), args.cold_store)
+        return 0
     if args.rules:
         return rules_run(work, args.lines, args.rules, args.runs, "rules_bench_results.json" if args.out == "bench_results.json" else args.out)
     meta = prepare(work, args.lines)

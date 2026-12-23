@@ -12,24 +12,37 @@
   "BYPASS": 11537
  },
  "snapshot": "S-e6538c060b77",
- "gates_seconds": 144.5,
+ "gates_seconds": 140.8,
  "gate_seconds_by_step": {
   "create": 0.3,
-  "test": 7.1,
+  "test": 7.2,
   "approve": 1.4,
-  "simulate": 135.7
+  "simulate": 131.9
  },
- "engine_build_s": 0.15,
+ "engine_build_s": 0.14,
  "with_rules": {
-  "median": 3.833,
-  "worst": 4.013,
-  "matching_median_s": 3.599
+  "median": 3.585,
+  "worst": 3.67,
+  "matching_median_s": 3.369
  },
- "without_rules_end_to_end_s": 3.266,
+ "without_rules_end_to_end_s": 3.186,
  "accuracy_on_benchmarked_path": {
   "lines_checked": 12049,
   "disagreements": 0
  },
- "peak_memory_mb": 3055,
- "not_measured": "cold start with rules (a new process) was not timed here"
+ "peak_memory_mb": 3259,
+ "cold_with_rules": {
+  "load_s": {
+   "median": 0.216,
+   "worst": 0.291
+  },
+  "matching_s": {
+   "median": 3.42,
+   "worst": 3.423
+  },
+  "end_to_end_s": {
+   "median": 3.848,
+   "worst": 4.009
+  }
+ }
 }
