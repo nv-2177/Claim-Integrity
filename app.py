@@ -1,7 +1,7 @@
-"""HTTP API. Rule endpoints arrive with Phase 6 and the UI with Phase 7.
+"""HTTP API and the web page (ui/).
 
 There are no uploads: POST /releases names a folder inside the server's incoming folder.
-There is no authentication yet, so run it on localhost only.
+Sign-in and roles are in auth.py (D-49). There is no TLS here: put a TLS proxy in front.
 
 Run: PRECEPT_STORE=<dir> PRECEPT_INCOMING=<dir> python -m uvicorn app:create_app --factory
 """
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hmac
 import os
+import re
 import threading
 from pathlib import Path
 
@@ -21,8 +22,10 @@ from pydantic import BaseModel, Field
 
 import assistant
 import auth
+import ingest
 import rules as R
 import proof as proofs
+import scorecard as scores
 import stream
 from rulebook import RuleBook, RuleBookError
 from engine import COLUMNS, REASONS, explain
@@ -31,6 +34,7 @@ from ledger import Ledger, body_hash, group_key
 from store import Store, StoreError
 
 MAX_LINES = 10_000
+FOLDER = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
 class Line(BaseModel):
@@ -50,7 +54,7 @@ class Batch(BaseModel):
 
 
 class Release(BaseModel):
-    folder: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    folder: str = Field(pattern=FOLDER.pattern)
 
 
 class Draft(BaseModel):
@@ -278,6 +282,13 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
         except StoreError as error:
             raise HTTPException(404, str(error)) from error
 
+    @app.get("/incoming")
+    def incoming_folders(user: str = Depends(need(*ANY))):
+        """Folders waiting in the incoming area and the quarters inside them. Names only."""
+        names = sorted(p for p in inbox.iterdir() if p.is_dir() and FOLDER.match(p.name)) if inbox.is_dir() else []
+        found = [{"folder": p.name, "quarters": sorted({q for q, *_ in ingest.release_folders(p)})} for p in names]
+        return {"folders": [f for f in found if f["quarters"]]}
+
     @app.post("/releases")
     def releases(release: Release, user: str = Depends(need("approver"))):
         folder = inbox / release.folder
@@ -324,7 +335,10 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
     def release_list(user: str = Depends(need(*ANY))):
         active = store.active()
         snap = store.load(active) if active else None
-        return {"active_snapshot": active, "synthetic": store.is_synthetic(), "releases": store.releases(),
+        rows = lambda c: len(next(iter(c.values())))
+        held = [{"quarter": q, "table_type": t, "kind": k, "release": e["release"], "rows": rows(e["columns"])}
+                for (q, t, k), e in sorted(snap.tables.items())] if snap else []
+        return {"active_snapshot": active, "synthetic": store.is_synthetic(), "releases": store.releases(), "held": held,
                 "rules_in_snapshot": [{"rule_id": r.rule.rule_id, "version": r.rule.version, "mode": r.mode}
                                       for r in (snap.rules if snap else ())]}
 
@@ -345,6 +359,18 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
         except R.RuleError as error:
             raise HTTPException(422, str(error)) from error
         return {"rule": d.rule, "how": d.how, "unused": d.unused, "questions": d.questions, "problems": d.problems}
+
+    @app.post("/rules/describe")
+    def rules_describe(body: NewRule, user: str = Depends(need(*ANY))):
+        """Say a rule back in words, or list what is wrong with it. Nothing is saved."""
+        try:
+            return {"says": R.describe(R.parse_rule(body.rule)), "problems": []}
+        except R.RuleError as error:
+            return {"says": None, "problems": error.problems}
+
+    @app.get("/scorecard")
+    def scorecard(user: str = Depends(need(*ANY))):
+        return scores.build(Path(__file__).parent)
 
     @app.post("/rules", status_code=201)
     def rules_create(body: NewRule, user: str = Depends(need("author"))):

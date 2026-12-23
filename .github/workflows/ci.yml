@@ -1,7 +1,7 @@
 name: ci
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
   pull_request:
 
 jobs:
@@ -34,9 +34,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t precept .
-      - name: Start it, sign in, check a certificate
+      - name: Start it on a platform-chosen port, sign in, load a new quarter, check a certificate
         run: |
-          docker run -d --name precept-ci -p 8000:8000 -e PRECEPT_API_KEY=ci-feed-key-0123456789 -e PRECEPT_SAMPLE=1 -e PRECEPT_ADMIN_USER=alice -e PRECEPT_PASSWORD='a long enough password' precept
+          docker run -d --name precept-ci -p 8000:10000 -e PORT=10000 -e PRECEPT_API_KEY=ci-feed-key-0123456789 -e PRECEPT_SAMPLE=1 -e PRECEPT_ADMIN_USER=alice -e PRECEPT_PASSWORD='a long enough password' precept
           for i in $(seq 1 40); do curl -sf localhost:8000/health && break; sleep 1; done
           curl -sf localhost:8000/health
           test "$(curl -s -o /dev/null -w '%{http_code}' -XPOST localhost:8000/claims/stream -H 'content-type: application/json' -d '{"lines":[]}')" = 401
@@ -44,3 +44,7 @@ jobs:
           curl -sf -XPOST localhost:8000/claims/stream -H 'X-API-Key: ci-feed-key-0123456789' -H 'content-type: application/json' -d '{"lines":[{"claim_id":"c","line_id":"1","beneficiary":"b","provider":"p","dos":"2027-02-01","source":"practitioner","code":"Z4001","modifiers":"","units":"9"}]}'
           curl -sf localhost:8000/results/1/certificate -H "Authorization: Bearer $T" -o cert.json
           python3 verify.py cert.json
+          curl -sf localhost:8000/scorecard -H "Authorization: Bearer $T" | grep -q '"state":"measured"'
+          curl -sf -XPOST localhost:8000/releases -H "Authorization: Bearer $T" -H 'content-type: application/json' -d '{"folder":"2027Q2"}'
+          for i in $(seq 1 30); do test "$(docker inspect -f '{{.State.Health.Status}}' precept-ci)" = healthy && break; sleep 1; done
+          test "$(docker inspect -f '{{.State.Health.Status}}' precept-ci)" = healthy

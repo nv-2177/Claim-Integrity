@@ -1,4 +1,4 @@
-"""The page is served with safe headers and matches its script. A real browser was not driven (see GAPS.md)."""
+"""The page is served with safe headers and matches its script. test_browser.py and test_frontend.py drive it."""
 import re
 import shutil
 import subprocess

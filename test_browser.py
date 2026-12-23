@@ -1,5 +1,7 @@
 """Drives every control of the UI in a real headless browser against a live server.
-Skipped when playwright or its browser is not installed (pip install playwright; playwright install chromium)."""
+Skipped when playwright or its browser is not installed (pip install playwright; playwright install chromium).
+PRECEPT_CHROMIUM names another Chromium to use."""
+import os
 import re
 import socket
 import subprocess
@@ -57,7 +59,7 @@ def server(tmp_path_factory):
 def browser():
     with playwright.sync_playwright() as p:
         try:
-            b = p.chromium.launch()
+            b = p.chromium.launch(executable_path=os.environ.get("PRECEPT_CHROMIUM") or None)
         except Exception as error:  # browser not installed
             pytest.skip(f"no browser: {str(error)[:80]}")
         yield b

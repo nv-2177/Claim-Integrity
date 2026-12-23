@@ -5,9 +5,10 @@ Read this before trusting any number or screen. Everything below is true of this
 **Data**
 - **Real data has been run, for 2027Q1 only.** Real CMS tables for 2027Q1 (PTP practitioner and outpatient, MUE practitioner, outpatient and DME) and PTP practitioner 2026Q4 load and reconcile with 0 refused rows. The 1,000,000-line benchmark (5 cold, 5 warm) and both reload proofs ran on the 2027Q1 tables with claim lines from DE-SynPUF carrier samples 1A and 1B (numbers in DATA.md, `bench_real_results.json`, `reload_real_results.json`, `reload_real_full_speed_results.json`).
 - **Still synthetic in that run:** claim dates are mapped onto 2027Q1 (D-30); modifiers and units are generated (D-31); 2% of lines are copied as DME lines (D-32); 2% of same-day groups carry a labelled injected scenario (D-33). The natural denial rate (19.02%) comes from those synthetic fields and says nothing about real billing.
-- **Still missing:** MUE for 2026Q4, PTP outpatient 2026Q4 part f1 (so 2026Q4 lines cannot be decided) and the DE-SynPUF outpatient file (so the stream has no outpatient claims). A real run across two quarters, and a reload from one quarter to two, has not been done.
+- **Still missing:** MUE for 2026Q4, PTP outpatient 2026Q4 part f1 (so 2026Q4 lines cannot be decided) and the DE-SynPUF outpatient file (so the stream has no outpatient claims). A real run across two quarters, and the load of a new real quarter, have not been done; the new-quarter proof (`new_quarter_results.json`) uses made-up tables.
 - **Everything else is on made-up data:** the test suite, the 337 + 53 gold cases, the demo, the UI screens and the other benchmarks (`bench_results.json` and the rest) use made-up tables and codes.
-- **Speed on real tables, measured:** 1,000,000 lines, worst cold 1.62 s and worst warm 1.46 s end to end, peak memory 1,542 MB, on one Apple arm laptop (10 cores, 16 GB). The made-up tables take longer (worst 4.09 s, peak 1,640 MB) because they are denser.
+- **Speed on real tables, measured:** 1,000,000 lines, worst cold 1.62 s and worst warm 1.46 s end to end, peak memory 1,542 MB, on one Apple arm laptop (10 cores, 16 GB). The made-up tables take longer (worst 4.09 s, peak 1,640 MB) because they are denser. Both include loading the tables, read Parquet and write no explanation text.
+- **Speed of the whole path:** with CSV input, table loading, one explanation per edit and process start inside the clock, 5.99 s worst of 3 on made-up tables (4-core Linux server, `bench_full_path_results.json`). **Through the web API, 1,000,000 lines took 75.9 s with one client on that server: over 60 s** (`bench_api_results.json`). The 60-second target is met by the engine on files, not over HTTP.
 - DE-SynPUF carrier column names were checked against the header row of sample 1A (2026-12-23). The outpatient columns (`PRVDR_NUM`) are unverified.
 
 **Correctness**
@@ -26,8 +27,9 @@ Read this before trusting any number or screen. Everything below is true of this
 
 **Operations and security**
 - Sign-in is a first line: scrypt-hashed passwords, 8-hour sessions, lockout after six failures. No TLS (use a proxy), no MFA, no password reset, no per-IP limit. The claim feed needs `PRECEPT_API_KEY` or a signed-in user; the key is one shared secret with no rotation or per-client limits.
-- The Docker image was built and run on one laptop (healthy, non-root). CI runs on GitHub Actions (tests with a 90% coverage gate, and a Docker build); of the 13 runs up to commit 3aac075, 10 passed; the 3 failures (two early ones for the workflow file itself, and 7f7b70d, a test helper that split file names on spaces) were each fixed by the next commit.
-- Not load-tested beyond one process on one laptop (Apple arm, 10 cores). Memory peaks at 1,640 MB for 1,000,000 lines on the made-up tables and 1,542 MB on the real 2027Q1 tables.
-- The UI was driven in headless Chromium only, one scripted run; no other browser, no phone, no accessibility audit.
+- CI runs on GitHub Actions: the tests with a 90% coverage gate, and a Docker build that is started and checked.
+- `render.yaml` describes a deployment on Render; **it has not been deployed**. On the free plan nothing is kept across restarts, the service sleeps when idle, and anyone with the link can lock a sign-in name for five minutes with six wrong passwords.
+- Not load-tested beyond one process, one client and one machine at a time. Memory peaks at 1,640 MB for 1,000,000 lines on the made-up tables and 1,542 MB on the real 2027Q1 tables.
+- The UI was driven in headless Chromium only, at desktop and phone width; no other browser, no real phone, no accessibility audit.
 
 **Not a billing or coding tool.** PTP and MUE edits are payer edits, not clinical judgement. Nothing here says a claim was or should be paid. Findings about real payers or hospitals are leads for review, never accusations.

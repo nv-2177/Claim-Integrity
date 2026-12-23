@@ -8,6 +8,7 @@ An optional <root>/manifest.json maps "2027Q1/ptp_pra" to its expected data-row 
 
 Usage: python ingest.py <root> [--store DIR] [--activate]
        python ingest.py --sample [--store DIR] [--activate]
+       python ingest.py --next-quarter DIR     (write a made-up 2027Q2 folder to load later)
 """
 from __future__ import annotations
 
@@ -278,19 +279,19 @@ def parse_release(root: Path, quarter: str, kind: str, table: str, paths: list[P
     return parsed
 
 
-def export_sample(source: Path, root: Path) -> None:
-    """Write the made-up sample CSVs in the CMS folder layout, so they take the real path."""
-    def rows(name):
-        with (source / name).open(newline="", encoding="utf-8") as f:
-            return list(csv.DictReader(f))
+def _sample_rows(source: Path, name: str) -> list[dict]:
+    with (source / name).open(newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
 
+
+def _write_sample(ptp_rows: list[dict], mue_rows: list[dict], root: Path) -> None:
     ptp: dict[tuple, list[str]] = {}
-    for r in rows("sample_ptp.csv"):
+    for r in ptp_rows:
         ptp.setdefault((r["quarter"], r["table"]), []).append("\t".join((
             r["column_one"], r["column_two"], "", r["effective_date"].replace("-", ""),
             r["deletion_date"].replace("-", "") or "*", r["modifier_indicator"], "sample")))
     mue: dict[tuple, list[str]] = {}
-    for r in rows("sample_mue.csv"):
+    for r in mue_rows:
         mue.setdefault((r["quarter"], r["table"]), []).append(f"{r['code']},{r['value']},{r['mai']},sample")
     header = {"ptp": "Column 1\tColumn 2\t*\tEffective\tDeletion\tModifier\tRationale",
               "mue": "HCPCS/CPT Code,MUE Values,MUE Adjudication Indicator,MUE Rationale"}
@@ -302,6 +303,27 @@ def export_sample(source: Path, root: Path) -> None:
             folder.mkdir(parents=True, exist_ok=True)
             (folder / f"sample.{suffix}").write_text(
                 "\n".join(["Made-up sample data", header[kind], *lines]) + "\n", encoding="utf-8")
+
+
+def export_sample(source: Path, root: Path) -> None:
+    """Write the made-up sample CSVs in the CMS folder layout, so they take the real path."""
+    _write_sample(_sample_rows(source, "sample_ptp.csv"), _sample_rows(source, "sample_mue.csv"), root)
+
+
+def export_next_quarter(source: Path, root: Path) -> None:
+    """A made-up 2027Q2 in the CMS folder layout: the 2027Q1 sample with two visible changes, so a
+    load shows which table a line used. Practitioner limit of Z4001: 2 becomes 3. Practitioner pair
+    Z1003/Z1004: a modifier may bypass it (indicator 1) becomes never (0)."""
+    def moved(name):
+        return [{**r, "quarter": "2027Q2"} for r in _sample_rows(source, name) if r["quarter"] == "2027Q1"]
+    ptp, mue = moved("sample_ptp.csv"), moved("sample_mue.csv")
+    for r in mue:
+        if (r["table"], r["code"]) == ("PRA", "Z4001"):
+            r["value"] = "3"
+    for r in ptp:
+        if (r["table"], r["column_one"], r["column_two"]) == ("PRA", "Z1003", "Z1004"):
+            r["modifier_indicator"] = "0"
+    _write_sample(ptp, mue, root)
 
 
 def load(root: Path, store, actor: str) -> tuple[list[dict], list[str]]:
@@ -356,9 +378,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("root", nargs="?", help="folder of CMS files (default: $NCCI_DATA_DIR)")
     parser.add_argument("--sample", action="store_true", help="load the made-up sample tables")
+    parser.add_argument("--next-quarter", type=Path, metavar="DIR", help="only write a made-up 2027Q2 folder here")
     parser.add_argument("--store", help="compiled tables and database (default: <root>/store or .local)")
     parser.add_argument("--activate", action="store_true", help="snapshot the latest releases and activate")
     args = parser.parse_args(argv)
+    if args.next_quarter:
+        export_next_quarter(Path(__file__).resolve().parent, args.next_quarter)
+        print(f"wrote a made-up 2027Q2 to {args.next_quarter}")
+        return 0
     here = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory() as scratch:
         if args.sample:
@@ -371,7 +398,9 @@ def main(argv: list[str] | None = None) -> int:
                 parser.error("give a data folder or set NCCI_DATA_DIR")
             root = Path(named).resolve()
             target = Path(args.store or root / "store").resolve()
-            if any(here == p or here in p.parents for p in (root, target)):
+            # the README keeps made-up data in .local (never tracked); everything else stays outside
+            made_up, scratchpad = (root / "SYNTHETIC").exists(), here / ".local"
+            if any((here == p or here in p.parents) and not (made_up and scratchpad in p.parents) for p in (root, target)):
                 parser.error("real CMS data and compiled tables must stay outside the repository")
         store = Store(target)
         loaded, refused = load(root, store, actor="ingest-cli")

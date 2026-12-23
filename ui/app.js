@@ -74,7 +74,8 @@ function stat(label, value, cls = "") { return el("div", { class: "card" }, el("
 async function loadCommand() {
   const c = await act(() => call("GET", "/command"));
   if (!c) return;
-  const cards = clear($("ccCards")); cards.style.display = "grid"; cards.style.gridTemplateColumns = "repeat(auto-fit, minmax(190px, 1fr))"; cards.style.gap = ".5rem";
+  loadScorecard();
+  const cards = clear($("ccCards"));
   cards.append(stat("Lines received", c.lines_received),
     stat("Active snapshot", c.snapshot.id + (c.snapshot.synthetic ? " (made-up data)" : "")),
     stat("Quarters held", c.snapshot.quarters.join(", ")),
@@ -92,6 +93,20 @@ async function loadCommand() {
   for (const e of c.audit.recent) recent.append(el("li", {}, `${e.at}  ${e.actor}: ${e.action}`));
 }
 
+async function loadScorecard() {
+  const r = await act(() => call("GET", "/scorecard"));
+  if (!r) return;
+  const box = clear($("scCards"));
+  for (const c of r.criteria) box.append(el("article", { class: "criterion", "data-key": c.key },
+    el("div", { class: "weight" }, c.weight + "%"),
+    el("div", {}, el("h3", {}, c.name),
+      el("p", { class: "headline" + (c.state === "measured" ? "" : " warn") }, c.headline + (c.state === "stale" ? " (stale: made from other cases)" : "")),
+      el("ul", {}, ...c.evidence.map((x) => el("li", {}, x))),
+      el("p", { class: "open" }, el("b", {}, "Not proven: "), c.not_proven),
+      el("p", { class: "note" }, "Source: " + c.files.join(", "))),
+    c.tab === "command" ? "" : el("button", { onclick: () => show(c.tab) }, "Open")));
+}
+
 // claims ------------------------------------------------------------------------
 const FIELDS = ["claim_id", "line_id", "beneficiary", "provider", "dos", "source", "code", "modifiers", "units"];
 function parseLines(text) {
@@ -100,7 +115,25 @@ function parseLines(text) {
     return Object.fromEntries(FIELDS.map((f, i) => [f, parts[i] ?? ""]));
   });
 }
-const outcome = (d) => el("span", { class: d }, d);
+const outcome = (d) => el("span", { class: "outcome " + d }, d);
+const version = (e) => e.release ? `${e.quarter} release ${e.release}` : `rule version ${e.rule_version}`;
+const line = (ben, dos, code, units, mods = "", id = "1") => ["ex", id, ben, "p1", dos, "practitioner", code, mods, units].join(",");
+const EXAMPLES = [
+  ["Over the unit limit", (b) => [line(b, "2027-02-01", "Z4001", 9)]],
+  ["Pair that can't be billed together", (b) => [line(b, "2027-02-01", "Z1001", 1), line(b, "2027-02-01", "Z1002", 1, "", "2")]],
+  ["Pair allowed by modifier 59", (b) => [line(b, "2027-02-01", "Z1003", 1), line(b, "2027-02-01", "Z1004", 1, "59", "2")]],
+  ["One claim, four service dates", (b) => ["2026-08-15", "2026-11-15", "2027-02-15", "2027-05-15"].map((d, i) => line(b, d, "Z4001", 3, "", i + 1))],
+];
+for (const [label, make] of EXAMPLES) $("examples").append(el("button", { onclick: () => {
+  $("claimText").value = make("ex" + Date.now() % 1e8).join("\n"); } }, label));   // a new patient each time, so days never mix
+function editCard(e) {
+  const main = ["kind", "rule_id", "quarter", "release", "rule_version", "reason", "sequence_id", "version"];
+  const rest = Object.entries(e).filter(([k, v]) => !main.includes(k) && v !== null && v !== "");
+  return el("div", { class: "card edit" },
+    el("div", { class: "row" }, el("span", { class: "tag" }, e.kind), el("code", {}, e.rule_id), el("span", { class: "tag" }, version(e))),
+    el("p", {}, e.reason || ""),
+    rest.length ? el("details", {}, el("summary", {}, "More about this edit"), ...rest.map(([k, v]) => el("div", { class: "note" }, `${k.replaceAll("_", " ")}: ${v}`))) : "");
+}
 $("sendClaims").addEventListener("click", async () => {
   const lines = parseLines($("claimText").value);
   const key = crypto.randomUUID();
@@ -115,7 +148,8 @@ async function loadLines() {
     const c = l.current || {};
     body.append(el("tr", { class: "pick", onclick: () => trace(l.seq) },
       el("td", {}, l.seq), el("td", {}, l.code), el("td", {}, l.dos), el("td", {}, l.units),
-      el("td", {}, outcome(c.disposition || "?")), el("td", {}, c.reason || "")));
+      el("td", {}, outcome(c.disposition || "?")),
+      el("td", {}, ...(c.edits || []).map((e) => el("div", {}, el("code", {}, e.rule_id), " " + version(e)))), el("td", {}, c.reason || "")));
   }
 }
 function kv(obj) {
@@ -133,7 +167,7 @@ async function trace(seq) {
     "  Snapshot: ", el("code", {}, now.snapshot_id || "")));
   for (const note of now.notes || []) body.append(el("p", { class: "note" }, note));
   if (!(now.edits || []).length) body.append(el("p", { class: "note" }, "No edit fired on this line."));
-  for (const e of now.edits || []) body.append(kv(e));
+  for (const e of now.edits || []) body.append(editCard(e));
   if (r.superseded.length) {
     body.append(el("h3", {}, "Earlier decisions of this line (a later line changed them)"));
     for (const old of r.superseded) body.append(el("div", { class: "card" }, outcome(old.disposition), " under ", el("code", {}, old.snapshot_id || "")));
@@ -153,14 +187,60 @@ $("getCert").addEventListener("click", async () => {
 $("draftBtn").addEventListener("click", async () => {
   const r = await act(() => call("POST", "/rules/draft", { text: $("sentence").value }));
   if (!r) return;
-  $("draftOut").hidden = false;
+  openDraft(r.rule, "", $("sentence").value);
   $("draftHow").textContent = r.how === "llm" ? "Drafted by a model. Read every field." : "Drafted from fixed templates. Read every field.";
   const q = clear($("draftQuestions"));
   for (const t of r.questions) q.append(el("li", {}, t));
   if (r.unused.length) q.append(el("li", {}, "Not understood: " + r.unused.join(", ")));
   for (const t of r.problems) q.append(el("li", { class: "bad" }, t));
-  $("draftJson").value = pretty(r.rule);
-  $("draftOut").dataset.from = $("sentence").value;
+});
+// The form and the JSON box are one draft: editing either updates the other, and the server says it back in words.
+const LISTS = ["codes", "modifiers_any", "modifiers_none", "providers"];
+const NUMBERS = ["min_units", "max_units"];
+const TEXTS = ["rule_id", "action", "effective_from", "effective_to", "citation", "message"];
+const SOURCES = ["practitioner", "outpatient", "dme"];
+const draftRule = () => { try { const r = JSON.parse($("draftJson").value || "{}"); return r && typeof r === "object" ? r : null; } catch (_) { return null; } };
+function fillForm(rule) {
+  for (const f of LISTS) $("f_" + f).value = (Array.isArray(rule[f]) ? rule[f] : []).join(", ");
+  for (const f of [...NUMBERS, ...TEXTS]) $("f_" + f).value = rule[f] ?? "";
+  for (const s of SOURCES) $("f_src_" + s).checked = (rule.sources || []).includes(s);
+}
+function readForm() {
+  const rule = draftRule() || {};
+  const put = (key, value, empty) => { if (empty) delete rule[key]; else rule[key] = value; };
+  for (const f of LISTS) { const v = $("f_" + f).value.split(/[\s,]+/).filter(Boolean); put(f, v, !v.length); }
+  for (const f of NUMBERS) { const v = $("f_" + f).value.trim(); put(f, /^\d+$/.test(v) ? Number(v) : v, !v); }
+  for (const f of TEXTS) { const v = $("f_" + f).value.trim(); put(f, v, !v); }
+  const from = SOURCES.filter((s) => $("f_src_" + s).checked); put("sources", from, !from.length);
+  $("draftJson").value = pretty(rule);
+}
+let sayTimer = null, sayTurn = 0;
+function sayRule() {
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(async () => {
+    const turn = ++sayTurn, rule = draftRule();
+    let r = { says: null, problems: ["That is not valid JSON."] };
+    if (rule) { r = await act(() => call("POST", "/rules/describe", { rule })); if (!r) return; }
+    if (turn !== sayTurn) return;                       // a newer edit is already on its way
+    $("ruleSays").textContent = r.says || ""; $("ruleProblems").textContent = r.problems.join("; ");
+  }, 200);
+}
+function openDraft(rule, how, from = "") {
+  $("draftOut").hidden = false; $("draftOut").dataset.from = from;
+  $("draftHow").textContent = how; clear($("draftQuestions"));
+  $("draftJson").value = pretty(rule); fillForm(rule); sayRule();
+}
+$("ruleForm").addEventListener("input", () => { readForm(); sayRule(); });
+$("draftJson").addEventListener("input", () => { const r = draftRule(); if (r) fillForm(r); sayRule(); });
+$("blankRule").addEventListener("click", () => openDraft({}, "Fill in what the rule should look at. Anything left empty means any."));
+$("editRule").addEventListener("click", async () => {
+  if (!picked) return;
+  const h = await act(() => call("GET", "/rules/" + encodeURIComponent(picked.id)));
+  if (!h) return;
+  const body = Object.fromEntries(Object.entries(h.versions.find((x) => x.version === picked.version).body)
+    .filter(([k, v]) => k !== "drafted_from" && v !== null && v !== "" && !(Array.isArray(v) && !v.length)));
+  openDraft(body, `Editing ${picked.id} version ${picked.version}. Saving makes a new version; the old one never changes.`);
+  $("draftOut").scrollIntoView();
 });
 $("saveDraft").addEventListener("click", async () => {
   let rule;
@@ -188,6 +268,11 @@ async function openRule(id, version) {
   clear($("rdResult"));
   const v = h.versions.find((x) => x.version === version);
   const base = `/rules/${encodeURIComponent(id)}/versions/${version}`;
+  const steps = clear($("rdSteps"));
+  for (const [label, done] of [["Tested on both engines", v.tested], ["Impact simulated", v.simulated],
+    ["Cleared by a second person", Boolean(v.approver)], ["Live", v.state === "active"]])
+    steps.append(el("li", { class: done ? "done" : "" }, label, el("span", { class: "note" }, done ? " done" : " to do")));
+  $("editRule").disabled = !can("author");
   const actions = clear($("rdActions"));
   const button = (label, role, fn) => { const b = el("button", { onclick: fn }, label); b.disabled = !can(role); actions.append(b); };
   button("Check for conflicts", "author", async () => showFindings(await act(() => call("GET", base + "/check"))));
@@ -257,9 +342,12 @@ $("simRun").addEventListener("click", async () => {
   const head = { lines: r.lines, changed_lines: r.changed_lines, share_changed: r.share_changed,
     cms_edits_identical: r.cms_edits_identical, outcomes_weaker_than_cms: r.outcomes_weaker_than_cms };
   out.append(kv(head));
-  out.append(el("h3", {}, "Outcome changes"), el("pre", {}, pretty(r.transitions)));
-  out.append(el("h3", {}, "Hits by rule"), el("pre", {}, pretty(r.hits_by_rule)));
-  out.append(el("h3", {}, "Examples"), el("pre", {}, pretty(r.examples)));
+  const pairs = (title, name, data) => out.append(el("h3", {}, title), Object.keys(data).length ? el("table", {},
+    el("thead", {}, el("tr", {}, el("th", {}, name), el("th", {}, "Lines"))),
+    el("tbody", {}, ...Object.entries(data).map(([k, n]) => el("tr", {}, el("td", {}, k), el("td", {}, typeof n === "object" ? pretty(n) : n))))) : el("p", { class: "note" }, "none"));
+  pairs("Outcome changes", "From and to", r.transitions);
+  pairs("Hits by rule", "Rule", r.hits_by_rule);
+  out.append(el("details", {}, el("summary", {}, "Example lines"), el("pre", {}, pretty(r.examples))));
 });
 
 // releases ------------------------------------------------------------------------
@@ -268,6 +356,7 @@ async function loadReleases() {
   const r = await act(() => call("GET", "/releases"));
   if (!r) return;
   $("activeSnap").textContent = r.active_snapshot || "none";
+  await drawBoard(r);
   $("synthFlag").textContent = r.synthetic ? "(made-up data)" : r.synthetic === false ? "(real CMS data)" : "";
   const body = clear($("relTable").tBodies[0]);
   for (const x of r.releases) body.append(el("tr", {}, el("td", {}, x.quarter), el("td", {}, x.table_type), el("td", {}, x.kind),
@@ -276,6 +365,78 @@ async function loadReleases() {
   for (const x of r.rules_in_snapshot) list.append(el("li", {}, `${x.rule_id} v${x.version} (${x.mode})`));
   if (!r.rules_in_snapshot.length) list.append(el("li", { class: "note" }, "none"));
 }
+const TABLES = [["ptp", "PRA", "PTP pairs, practitioner"], ["ptp", "OPH", "PTP pairs, outpatient"],
+  ["mue", "PRA", "Unit limits, practitioner"], ["mue", "OPH", "Unit limits, outpatient"], ["mue", "DME", "Unit limits, DME"]];
+let heldQuarters = [];
+async function drawBoard(r) {
+  heldQuarters = [...new Set(r.held.map((x) => x.quarter))].sort();
+  clear($("quarterBoard").tHead).append(el("tr", {}, el("th", {}, "Table"), ...heldQuarters.map((q) => el("th", {}, q))));
+  const body = clear($("quarterBoard").tBodies[0]);
+  for (const [kind, table, label] of TABLES) body.append(el("tr", {}, el("td", {}, label), ...heldQuarters.map((q) => {
+    const x = r.held.find((h) => h.quarter === q && h.kind === kind && h.table_type === table);
+    return x ? el("td", {}, `release ${x.release}`, el("div", { class: "note" }, x.rows.toLocaleString("en-US") + " rows")) : el("td", { class: "warn" }, "not held");
+  })));
+  const waiting = await act(() => call("GET", "/incoming"));
+  const sel = clear($("incoming"));
+  for (const f of waiting ? waiting.folders : []) sel.append(el("option", { value: f.folder, "data-quarters": f.quarters.join(",") }, `${f.folder} (${f.quarters.join(", ")})`));
+  const why = !r.synthetic ? "This runs on the made-up tables only." : !can("approver") ? "Loading a quarter needs the approver role."
+    : !sel.options.length ? "No folder is waiting in the server's incoming area." : "";
+  $("liveNote").textContent = why; $("liveRun").disabled = Boolean(why);
+}
+const midQuarter = (q) => `${q.slice(0, 4)}-${String(3 * Number(q[5]) - 1).padStart(2, "0")}-15`;
+$("liveRun").addEventListener("click", async () => {
+  const pick = $("incoming").selectedOptions[0], fresh = pick.dataset.quarters.split(",").find((q) => !heldQuarters.includes(q));
+  if (!fresh) return say("That quarter is already in service. Roll back to the previous snapshot to see it load again.", "error");
+  const lastHeld = heldQuarters[heldQuarters.length - 1], quarters = [...heldQuarters, fresh], run = "live" + Date.now() % 1e8;
+  const n = { sent: 0, answered: 0, during: 0, slowest: 0 }, ids = new Set(), tally = {};
+  let phase = "before", batch = 0;
+  const claim = (ben, q, units) => ({ claim_id: run, line_id: ben, beneficiary: run + ben, provider: "p1", dos: midQuarter(q), source: "practitioner", code: "Z4001", modifiers: "", units: String(units) });
+  const send = async (lines) => {
+    const loading = phase === "during", t = performance.now();
+    const r = await call("POST", "/claims/stream", { lines });
+    n.sent += lines.length; n.answered += r.results.length; n.slowest = Math.max(n.slowest, performance.now() - t);
+    if (loading && phase === "during") n.during += 1;
+    r.results.forEach((x, i) => {
+      ids.add(x.sequence_id);
+      const key = lines[i].dos + (x.snapshot_id === oldSnap ? "|old|" : "|new|") + x.disposition;
+      tally[key] = (tally[key] || 0) + 1;
+    });
+    return r.results;
+  };
+  const many = () => send(Array.from({ length: 40 }, (_, i) => claim(`${batch}-${i}`, quarters[i % quarters.length], 1 + (i >> 2) % 4))).then(() => { batch += 1; draw("Streaming"); });
+  const draw = (state) => {
+    const fig = (key, label, value, bad) => el("div", { class: "card", "data-n": key, "data-v": Math.round(value) }, el("div", { class: "note" }, label), el("b", { class: bad ? "bad" : "" }, Math.round(value).toLocaleString("en-US")));
+    const cell = (q, when) => ["PAY", "DENY", "NOT_EVALUABLE"].filter((d) => tally[`${midQuarter(q)}|${when}|${d}`]).map((d) => el("div", {}, outcome(d), " ", tally[`${midQuarter(q)}|${when}|${d}`]));
+    clear($("liveOut")).append(el("p", {}, el("b", {}, state)), el("div", { class: "stats" }, fig("sent", "Lines sent", n.sent), fig("answered", "Lines answered", n.answered),
+      fig("lost", "Lost", n.sent - ids.size, n.sent !== ids.size), fig("duplicated", "Duplicated", n.answered - ids.size, n.answered !== ids.size),
+      fig("during", "Batches answered while loading", n.during), fig("slowest", "Slowest answer, ms", n.slowest)),
+      el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Service date in"), el("th", {}, "Before the switch"), el("th", {}, "After the switch"))),
+        el("tbody", {}, ...quarters.map((q) => el("tr", {}, el("td", {}, q), el("td", {}, ...cell(q, "old")), el("td", {}, ...cell(q, "new")))))));
+  };
+  const step = (when, d) => el("div", { class: "step" }, el("div", { class: "note" }, when), outcome(d.disposition),
+    el("div", {}, d.edits.length ? d.edits.map((e) => `${e.rule_id}, ${e.quarter} release ${e.release}`).join("; ") : d.reason_code === "NO_QUARTER" ? "no table held for this date yet" : "no edit fired"));
+  let oldSnap = $("activeSnap").textContent;
+  $("liveRun").disabled = true;
+  await act(async () => {
+    const [oldClaim, newClaim] = await send([claim("old", lastHeld, 3), claim("new", fresh, 3)]);
+    for (let i = 0; i < 5; i++) await many();
+    let failed = null;
+    phase = "during";
+    const load = call("POST", "/releases", { folder: pick.value }).catch((e) => { failed = e; }).finally(() => { phase = "after"; });
+    while (phase === "during") await many();
+    const loaded = await load;
+    if (failed) throw failed;
+    for (let i = 0; i < 5; i++) await many();
+    const again = (id) => call("POST", "/replay", { sequence_id: id, snapshot_id: loaded.active_snapshot });
+    const [a, b] = [await again(oldClaim.sequence_id), await again(newClaim.sequence_id)];
+    draw(`Finished. ${fresh} went live while claims were running.`);
+    $("liveOut").append(el("div", { class: "split" },
+      el("div", { class: "story-old" }, el("h3", {}, `A claim dated ${midQuarter(lastHeld)}, 3 units`), step("Before the load", oldClaim), step(`Decided again with ${fresh} loaded`, a.replayed)),
+      el("div", { class: "story-new" }, el("h3", {}, `A claim dated ${midQuarter(fresh)}, 3 units`), step("Before the load", newClaim), step(`Decided again with ${fresh} loaded`, b.replayed))));
+    return true;
+  }, `${fresh} is in service`);
+  await loadReleases();
+});
 $("loadFolder").addEventListener("click", async () => {
   const r = await act(() => call("POST", "/releases", { folder: $("folder").value }));
   if (r) { say("Switched to " + r.active_snapshot, "good"); loadReleases(); }
@@ -313,7 +474,7 @@ $("evGo").addEventListener("click", async () => {
   const out = clear($("evOut"));
   for (const v of [r.current, ...r.superseded.slice().reverse()]) {
     out.append(el("div", { class: "card" }, outcome(v.disposition), " snapshot ", el("code", {}, v.snapshot_id || ""),
-      el("pre", {}, pretty(v.edits))));
+      ...(v.edits.length ? v.edits.map(editCard) : [el("p", { class: "note" }, "No edit fired on this line.")])));
   }
 });
 

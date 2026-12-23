@@ -136,3 +136,14 @@ Coverage 93% (bench.py included, 90% gate in `.coveragerc`). Fresh clone: 207 te
 - Re-run: 223 tests pass; coverage 92% (verify.py runs in a subprocess so its lines are not counted); 1M lines worst 3.54 s;
   500 rules worst warm 3.54 s, cold 4.24 s; paced reload proof 20 reloads, 0 lost, longest pause 7.9 ms; full-speed proof 20 reloads
   in 3 passes, 0 lost, longest pause 8.4 ms.
+
+## New quarter under load, whole-path timing, page, Render (this round, made-up data, 4-core Linux server)
+
+- `bench.py --new-quarter`: 2027Q2 (4,827,000 rows) loaded from its files in 5.5 s while 1,000,000 lines ran. 36 batches finished during
+  the load; 0 lost, 0 duplicated; 6,115 lines dated in 2027Q2 before the load were NOT_EVALUABLE and 253,885 after it were decided;
+  0 wrong-quarter edits; 225,534 earlier lines decided again, 0 changed; reference engine on 23,868 lines, 0 disagreements; longest pause 3.3 ms.
+- `bench.py --full-path`: 5.99 s worst of 3, including process start. `bench.py --api`: 75.9 s, 13,169 lines a second, 0 lost, 0 differences from a direct run. **Over 60 s.**
+- Found while following the README: a folder in `.local/` could not be loaded, because every path inside the clone was refused. Made-up folders
+  in `.local/` are now allowed; everything else inside the clone is still refused.
+- The container start script now uses the platform's `PORT`, adds a second user who can approve, and leaves 2027Q2 waiting to be loaded.
+- Service memory with the sample tables, child processes included, during a load and the attacks: 291 MB peak.

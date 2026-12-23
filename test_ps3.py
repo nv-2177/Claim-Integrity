@@ -1,5 +1,5 @@
-"""PS3.txt, line by line. Each test names the PS3 sentence it checks. PS3.txt itself is not tracked,
-so the sentences are quoted here."""
+"""PS3.txt, line by line. Each test names the PS3 sentence it checks. The sentences are
+quoted here so the tests read on their own."""
 import csv
 import re
 import subprocess

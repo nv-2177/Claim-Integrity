@@ -1,0 +1,29 @@
+{
+ "inputs": {
+  "gold_cases.csv": "4100902eb9c890a4dc6736a9cf89c54be4c8b7dda1cf38df15a0deb900b324f6",
+  "engine.py": "be14d9d783309a36b4a7265f01dbe2dfa8de6c3f489a562e79185b987a103291",
+  "engine_rules.py": "1ea76e32f85aecbd76165e173f1bb9e6b27e3932a5d982590cd7a666d7784065"
+ },
+ "engine": "fast",
+ "sets": {
+  "A": {
+   "cases": 337,
+   "lines": 648,
+   "expected": 294,
+   "missed_lines": 0,
+   "precision": 1.0,
+   "recall": 1.0
+  },
+  "C": {
+   "cases": 53,
+   "lines": 409,
+   "expected": 55,
+   "missed_lines": 0,
+   "precision": 1.0,
+   "recall": 1.0
+  }
+ },
+ "lines": 1057,
+ "unreviewed_lines": 947,
+ "set_b": "not run"
+}

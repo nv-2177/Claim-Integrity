@@ -4,59 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PRECEPT</title>
+<link rel="icon" href="/ui/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/ui/style.css">
 </head>
 <body>
 <header>
   <h1>PRECEPT</h1>
-  <nav id="tabs" hidden>
-    <button data-tab="command" class="on">Command center</button>
-    <button data-tab="claims">Claims</button>
-    <button data-tab="rules">Rule studio</button>
-    <button data-tab="sim">Simulator</button>
-    <button data-tab="releases">Releases</button>
-    <button data-tab="evidence">Evidence</button>
-    <button data-tab="proof">Proof</button>
-    <button data-tab="demo">Guided demo</button>
-  </nav>
+  <span class="tagline">NCCI claim edits, by date of service</span>
   <a href="/limitations" target="_blank" rel="noopener">Limitations</a>
   <div id="who"></div>
 </header>
+<nav id="tabs" aria-label="Screens" hidden>
+  <button data-tab="command" class="on">Overview</button>
+  <button data-tab="claims">Claims</button>
+  <button data-tab="releases">Quarters and hot reload</button>
+  <button data-tab="rules">Rule studio</button>
+  <button data-tab="sim">Simulator</button>
+  <button data-tab="proof">Proof</button>
+  <button data-tab="evidence">Audit log</button>
+  <button data-tab="demo">Guided demo</button>
+</nav>
+<div id="screen">
 <p id="status" role="status" aria-live="polite"></p>
 
 <main id="login">
   <h2>Sign in</h2>
+  <p>Send claim lines, see which NCCI edits fire and why, load a new quarter while claims run, and write rules in plain words.</p>
   <form id="loginForm">
     <label>Name <input name="user" autocomplete="username" required></label>
     <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
-    <button>Sign in</button>
+    <button class="primary">Sign in</button>
   </form>
   <p class="note">Made-up data only. Nothing here is a coding or billing instruction.</p>
 </main>
 
 <main id="command" class="tab" hidden>
   <section>
-    <h2>Command center <button id="ccRefresh">Refresh</button></h2>
-    <div id="ccCards"></div>
-    <h3>Lines by outcome</h3><div id="ccOutcomes"></div>
+    <h2>The five judged criteria</h2>
+    <p class="note">Measured values come from the result files in the repository. Each row also says what is still open.</p>
+    <div id="scCards"></div>
+  </section>
+  <section>
+    <h2>This service now <button id="ccRefresh">Refresh</button></h2>
+    <div id="ccCards" class="stats"></div>
+    <h3>Lines by outcome</h3><div id="ccOutcomes" class="chips"></div>
     <h3>Edits that fired on the most lines</h3>
     <table id="ccEdits"><thead><tr><th>Rule</th><th>Kind</th><th>Lines</th></tr></thead><tbody></tbody></table>
-    <h3>Waiting for a second person to approve</h3><ul id="ccWaiting"></ul>
-    <h3>Recent changes</h3><ul id="ccRecent"></ul>
+    <div class="split">
+      <div><h3>Waiting for a second person</h3><ul id="ccWaiting"></ul></div>
+      <div><h3>Recent changes</h3><ul id="ccRecent"></ul></div>
+    </div>
   </section>
 </main>
 
 <main id="claims" class="tab" hidden>
   <section>
     <h2>Send lines</h2>
+    <div id="examples" class="row" aria-label="Examples"></div>
     <p class="note">One line per row: claim_id,line_id,beneficiary,provider,dos,source,code,modifiers,units. Modifiers are separated by spaces. Source is practitioner, outpatient or dme.</p>
     <textarea id="claimText" rows="5" spellcheck="false">c1,1,b1,p1,2027-02-01,practitioner,Z4001,,2</textarea>
-    <button id="sendClaims">Decide</button>
+    <button id="sendClaims" class="primary">Decide</button>
   </section>
   <section>
     <h2>Recent lines</h2>
     <button id="loadLines">Refresh</button>
-    <table id="lineTable"><thead><tr><th>Seq</th><th>Code</th><th>Date</th><th>Units</th><th>Outcome</th><th>Reason</th></tr></thead><tbody></tbody></table>
+    <table id="lineTable"><thead><tr><th>Seq</th><th>Code</th><th>Date</th><th>Units</th><th>Outcome</th><th>Rule and table version</th><th>Reason</th></tr></thead><tbody></tbody></table>
   </section>
   <section id="trace" hidden>
     <h2>Trace for line <span id="traceSeq"></span> <button id="getCert">Download decision certificate</button></h2>
@@ -69,13 +81,39 @@
   <section>
     <h2>Say it in words</h2>
     <input id="sentence" size="80" maxlength="1000" placeholder="Deny Z4001 over 3 units on practitioner claims">
-    <button id="draftBtn">Draft</button>
+    <button id="draftBtn" class="primary">Draft</button>
+    <button id="blankRule">Start from an empty form</button>
     <div id="draftOut" hidden>
       <p id="draftHow" class="note"></p>
       <ul id="draftQuestions"></ul>
-      <label>Rule (edit before saving)</label>
-      <textarea id="draftJson" rows="12" spellcheck="false"></textarea>
-      <button id="saveDraft">Save as a new version</button>
+      <p id="ruleSays" class="says" aria-live="polite"></p>
+      <p id="ruleProblems" class="bad" aria-live="polite"></p>
+      <div class="split">
+        <div id="ruleForm" class="fields">
+          <label>Rule id <input id="f_rule_id" maxlength="40" placeholder="UNITS-CAP-1"></label>
+          <label>Action <select id="f_action"><option value="">choose</option><option value="DENY">Deny the line</option><option value="REVIEW">Send for review</option></select></label>
+          <label class="wide">Codes, or ranges like Z4001-Z4009 <input id="f_codes" placeholder="any code"></label>
+          <fieldset class="wide"><legend>Claims from (none ticked means all)</legend>
+            <label><input id="f_src_practitioner" type="checkbox"> practitioner</label>
+            <label><input id="f_src_outpatient" type="checkbox"> outpatient</label>
+            <label><input id="f_src_dme" type="checkbox"> dme</label>
+          </fieldset>
+          <label>Fewest units <input id="f_min_units" inputmode="numeric" placeholder="no limit"></label>
+          <label>Most units <input id="f_max_units" inputmode="numeric" placeholder="no limit"></label>
+          <label>Only with modifier <input id="f_modifiers_any" placeholder="any"></label>
+          <label>Never with modifier <input id="f_modifiers_none" placeholder="none"></label>
+          <label>Service date from <input id="f_effective_from" type="date"></label>
+          <label>Service date to <input id="f_effective_to" type="date"></label>
+          <label class="wide">Providers <input id="f_providers" placeholder="any provider"></label>
+          <label class="wide">Why: policy or citation <input id="f_citation"></label>
+          <label class="wide">Message shown on the line <input id="f_message"></label>
+        </div>
+        <div>
+          <label for="draftJson">The same rule as JSON</label>
+          <textarea id="draftJson" rows="18" spellcheck="false"></textarea>
+        </div>
+      </div>
+      <button id="saveDraft" class="primary">Save as a new version</button>
     </div>
   </section>
   <section>
@@ -85,7 +123,9 @@
   </section>
   <section id="ruleDetail" hidden>
     <h2>Rule <span id="rdName"></span> version <span id="rdVer"></span></h2>
-    <div id="rdActions"></div>
+    <ol id="rdSteps" class="steps"></ol>
+    <button id="editRule">Edit as a new version</button>
+    <div id="rdActions" class="row"></div>
     <div id="rdResult"></div>
     <h3>Compare versions</h3>
     <label>A <select id="diffA"></select></label> <label>B <select id="diffB"></select></label>
@@ -104,16 +144,28 @@
     <label>Version <input id="simVer" size="3" value="1"></label>
     <textarea id="simText" rows="6" spellcheck="false"></textarea>
     <button id="simRecent">Use recent lines</button>
-    <button id="simRun">Simulate</button>
+    <button id="simRun" class="primary">Simulate</button>
     <div id="simOut"></div>
   </section>
 </main>
 
 <main id="releases" class="tab" hidden>
   <section>
-    <h2>Releases</h2>
-    <button id="loadReleases">Refresh</button>
+    <h2>Quarters in service <button id="loadReleases">Refresh</button></h2>
+    <p class="note">Every quarter stays loaded. The date of service picks the column, never today's date.</p>
+    <table id="quarterBoard"><thead></thead><tbody></tbody></table>
     <p>Active snapshot: <code id="activeSnap"></code> <span id="synthFlag"></span></p>
+  </section>
+  <section>
+    <h2>Load a new quarter while claims run</h2>
+    <p class="note">Sends made-up lines without stopping, loads the folder in the middle, and counts every answer. The lines are stored like any others.</p>
+    <label>Waiting to be loaded <select id="incoming"></select></label>
+    <button id="liveRun" class="primary">Stream claims and load it</button>
+    <p id="liveNote" class="note"></p>
+    <div id="liveOut" aria-live="polite"></div>
+  </section>
+  <section>
+    <h2>Every release held</h2>
     <table id="relTable"><thead><tr><th>Quarter</th><th>Table</th><th>Kind</th><th>Release</th><th>Rows</th><th>Hash</th></tr></thead><tbody></tbody></table>
     <h3>Rules bound to the snapshot</h3>
     <ul id="snapRules"></ul>
@@ -153,7 +205,7 @@ c1,2,b2,p,2027-02-01,practitioner,Z1001,,1
 c1,3,b2,p,2027-02-01,practitioner,Z1002,,1
 c1,4,b3,p,2027-02-01,practitioner,Z1003,,1
 c1,5,b3,p,2027-02-01,practitioner,Z1004,59,1</textarea>
-    <button id="chRun">Run both</button>
+    <button id="chRun" class="primary">Run both</button>
     <p id="chSummary"></p>
     <table id="chTable"><thead><tr><th>Line</th><th>Fast engine</th><th>Reference engine</th><th>Agree</th></tr></thead><tbody></tbody></table>
   </section>
@@ -204,7 +256,8 @@ c1,4,b3,p,2027-02-01,practitioner,Z1001,,1</textarea>
     <div id="dmOut"></div>
   </section>
 </main>
-<script src="/ui/app.js"></script>
 <footer id="lead-notice">A finding is a lead for review, not an accusation and not a payment decision. Source: every edit names its rule, quarter, table release and the source file hash.</footer>
+</div>
+<script src="/ui/app.js"></script>
 </body>
 </html>

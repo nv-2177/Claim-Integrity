@@ -6,14 +6,19 @@ The operating system's file cache is not flushed.
 --rules N repeats the run with N custom rules that went through the real gates.
 
 Usage: python bench.py [--lines N] [--runs N] [--out bench_results.json] [--work DIR]
+       python bench.py --full-path      table load + CSV input + decisions + an explanation per edit
+       python bench.py --api            the same lines through POST /claims/stream of a running service
+       python bench.py --new-quarter    load a quarter nobody held while lines are streaming
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import platform
 import shutil
+import socket
 import statistics
 import subprocess
 import sys
@@ -22,6 +27,7 @@ import threading
 import time
 from pathlib import Path
 
+import httpx
 import numpy as np
 import polars as pl
 import psutil
@@ -31,52 +37,59 @@ import ingest
 import reference
 import rulebook
 import stream
-from engine import COLUMNS, Engine
+from engine import COLUMNS, Engine, explain
 from schemas import ClaimLine
 from store import Store
 
 HERE = Path(__file__).resolve().parent
 QUARTERS = ["2026Q4", "2027Q1"]
+NEW_QUARTER = "2027Q2"  # held by nobody until the new-quarter proof loads it
 CODES = [f"Z{i:04d}" for i in range(10_000)] + [f"Y{i:04d}" for i in range(2_000)]
 PTP_ROWS, MUE_ROWS, BATCHES, SEED = 2_400_000, 9_000, 10, 20261222
+
+
+def quarter_tables(quarter: str, q: int, ptp_rows: int):
+    """(kind, table, columns) of one made-up quarter; `q` seeds it, so every quarter differs."""
+    ids = np.array([ingest.encode(c) for c in CODES], np.int64)
+    ids.sort()
+    for t, table in enumerate(("PRA", "OPH", "DME")):
+        rng = np.random.default_rng([SEED, q, t])
+        if table != "DME":
+            a, b = rng.integers(0, len(ids), (2, int(ptp_rows * 1.2)))
+            low, high = np.minimum(a, b)[a != b], np.maximum(a, b)[a != b]
+            key = np.unique(ids[low] * ingest.CODE_BASE + ids[high])
+            key = np.sort(rng.choice(key, min(ptp_rows, len(key)), replace=False))
+            yield "ptp", table, {
+                "key": key, "effective": np.full(len(key), 20200101, np.int32),
+                "deletion": np.where(rng.random(len(key)) < .05, 20261115, ingest.OPEN_END).astype(np.int32),
+                "indicator": rng.choice(np.array([0, 1], np.int8), len(key), p=[.3, .7])}
+        codes = np.sort(rng.choice(ids, MUE_ROWS, replace=False)).astype(np.int32)
+        yield "mue", table, {"code": codes, "value": rng.integers(1, 9, MUE_ROWS).astype(np.int32),
+                             "mai": rng.choice(np.array([1, 2, 3], np.int8), MUE_ROWS, p=[.2, .4, .4])}
 
 
 def build_tables(store: Store, ptp_rows: int = PTP_ROWS) -> None:
     """Made-up tables in the compiled format, sized like a quarter of the large CMS files.
     Column one always sorts before column two, so the edits contain chains but no loops."""
     store.set_synthetic(True)  # made-up tables: D-12 treats Y codes as E/M
-    ids = np.array([ingest.encode(c) for c in CODES], np.int64)
-    ids.sort()
     for q, quarter in enumerate(QUARTERS):
-        for t, table in enumerate(("PRA", "OPH", "DME")):
-            rng = np.random.default_rng([SEED, q, t])
-            if table != "DME":
-                a, b = rng.integers(0, len(ids), (2, int(ptp_rows * 1.2)))
-                low, high = np.minimum(a, b)[a != b], np.maximum(a, b)[a != b]
-                key = np.unique(ids[low] * ingest.CODE_BASE + ids[high])
-                key = np.sort(rng.choice(key, min(ptp_rows, len(key)), replace=False))
-                columns = {"key": key, "effective": np.full(len(key), 20200101, np.int32),
-                           "deletion": np.where(rng.random(len(key)) < .05, 20261115, ingest.OPEN_END).astype(np.int32),
-                           "indicator": rng.choice(np.array([0, 1], np.int8), len(key), p=[.3, .7])}
-                store.register(ingest.Parsed(quarter, "ptp", table, columns, ()), "bench")
-            codes = np.sort(rng.choice(ids, MUE_ROWS, replace=False)).astype(np.int32)
-            columns = {"code": codes, "value": rng.integers(1, 9, MUE_ROWS).astype(np.int32),
-                       "mai": rng.choice(np.array([1, 2, 3], np.int8), MUE_ROWS, p=[.2, .4, .4])}
-            store.register(ingest.Parsed(quarter, "mue", table, columns, ()), "bench")
+        for kind, table, columns in quarter_tables(quarter, q, ptp_rows):
+            store.register(ingest.Parsed(quarter, kind, table, columns, ()), "bench")
 
 
 def decode(value: int) -> str:
     return np.base_repr(value, 36).zfill(5)
 
 
-def make_stream(snapshot, lines: int) -> pl.DataFrame:
-    key = snapshot.tables["2027Q1", "PRA", "ptp"]["columns"]["key"]
-    mue = snapshot.tables["2027Q1", "PRA", "mue"]["columns"]
+def make_stream(snapshot, lines: int, quarters: list[str] = QUARTERS) -> pl.DataFrame:
+    """Made-up lines dated in `quarters`; the injected scenarios come from the last one's tables."""
+    key = snapshot.tables[quarters[-1], "PRA", "ptp"]["columns"]["key"]
+    mue = snapshot.tables[quarters[-1], "PRA", "mue"]["columns"]
     picks = np.random.default_rng(SEED).choice(len(key), 500, replace=False)
     pairs = [tuple(decode(v) for v in divmod(int(k), ingest.CODE_BASE)) for k in key[picks]]
     limits = [(decode(int(c)), int(v)) for c, v in zip(mue["code"][:500], mue["value"][:500])]
     order = list(np.random.default_rng(SEED).permutation(CODES))
-    return claims.assign_sequence(claims.synthetic_stream(lines, QUARTERS, order, pairs, limits))
+    return claims.assign_sequence(claims.synthetic_stream(lines, quarters, order, pairs, limits))
 
 
 def prepare(work: Path, lines: int) -> dict:
@@ -166,10 +179,11 @@ def peak_memory_mb() -> float:
     return peak / 2 ** 20
 
 
-def verify(snapshot, data: str, out: Path, groups: int = 3000) -> dict:
+def verify(snapshot, data: str | pl.DataFrame, out: Path, groups: int = 3000) -> dict:
     """Compare the benchmark's own output files with the reference engine."""
-    keyed = stream.group_keys(pl.read_parquet(data))
-    sample = keyed.join(keyed.select(stream.KEY).unique(maintain_order=True).sample(groups, seed=1),
+    keyed = stream.group_keys(data if isinstance(data, pl.DataFrame) else pl.read_parquet(data))
+    names = keyed.select(stream.KEY).unique(maintain_order=True)
+    sample = keyed.join(names.sample(min(groups, names.height), seed=1),
                         on=stream.KEY, how="semi").sort("sequence_id")
     lines = [ClaimLine(*(r[c] for c in COLUMNS[:7]), tuple(r["modifiers"].split()), r["units"], r["sequence_id"])
              for r in sample.iter_rows(named=True)]
@@ -311,37 +325,327 @@ def cold_child(work: Path, snapshots: list[str], data: str, store_name: str = "s
     print(json.dumps(timing))
 
 
+# the whole path, nothing left out ----------------------------------------------
+
+def write_csv(frame: pl.DataFrame, path: Path) -> None:
+    frame.select("sequence_id", *COLUMNS).write_csv(path)
+
+
+def read_csv(path: Path) -> pl.DataFrame:
+    """Claim lines as text: codes and units keep their leading zeros."""
+    return pl.read_csv(path, schema={"sequence_id": pl.Int64, **{c: pl.String for c in COLUMNS}}, empty_string_is_null=False)
+
+
+def machine() -> dict:
+    return {"platform": platform.platform(), "processor": platform.processor(),
+            "physical_cores": psutil.cpu_count(logical=False), "logical_cores": psutil.cpu_count(),
+            "ram_gb": round(psutil.virtual_memory().total / 2 ** 30, 1),
+            "python": platform.python_version(), "polars": pl.__version__, "numpy": np.__version__}
+
+
+def full_child(work: Path, snapshot: str, data: Path) -> None:
+    """One new process: load and verify the tables, read the CSV, decide, write results and one
+    plain-language explanation per edit."""
+    start = time.perf_counter()
+    _, engines = load_engines(work, [snapshot])
+    loaded = time.perf_counter()
+    frame = read_csv(data)
+    ready = time.perf_counter()
+    out = work / "out-full"
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    count = explained = 0
+    explaining = 0.0
+    for number, batch in enumerate(stream.partition(frame, BATCHES)):
+        results, edits = stream.decide(engines[0], batch)
+        before = time.perf_counter()
+        text = pl.Series("reason", [explain(e) for e in edits.iter_rows(named=True)], dtype=pl.String)
+        explaining += time.perf_counter() - before
+        stream.write_batch(out, number, results, edits.with_columns(text))
+        count += edits.height
+        explained += int((text.str.len_chars() > 0).sum())
+    end = time.perf_counter()
+    print(json.dumps({"load_tables_s": loaded - start, "read_csv_s": ready - loaded, "decide_and_write_s": end - ready,
+                      "of_which_explanations_s": explaining, "total_s": end - start, "edits": count,
+                      "explanations_written": explained, "peak_mb": round(peak_memory_mb())}))
+
+
+def full_path_run(work: Path, lines: int, runs: int, out_file: str) -> int:
+    meta = prepare(work, lines)
+    data = work / f"claims-{lines}.csv"
+    write_csv(pl.read_parquet(meta["data"]), data)
+    done = []
+    for _ in range(runs):
+        start = time.perf_counter()
+        child = subprocess.run([sys.executable, __file__, "--full-child", "--work", str(work), "--cold-snapshot", meta["snapshots"][0],
+                                "--csv", str(data)], capture_output=True, text=True, check=True)
+        wall = time.perf_counter() - start
+        done.append({k: round(v, 3) for k, v in json.loads(child.stdout.splitlines()[-1]).items()} | {"process_wall_s": round(wall, 3)})
+    _, engines = load_engines(work, meta["snapshots"][:1])
+    one_run(engines[0], meta["data"], work / "out-parquet")
+    ordered = lambda folder: stream._signature(stream.read_output(folder), stream.read_output(folder, "edits")).sort("sequence_id")
+    report = {"lines": lines, "data": "made-up tables and lines", "csv_mb": round(data.stat().st_size / 1e6, 1), "machine": machine(),
+              "includes": "new process, table load and hash check, CSV read, decisions, one explanation per edit, results written",
+              "total_s": summary([r["total_s"] for r in done]), "process_wall_s": summary([r["process_wall_s"] for r in done]),
+              "peak_memory_mb": max(r["peak_mb"] for r in done), "runs": done,
+              "same_results_as_parquet_input": ordered(work / "out-full").equals(ordered(work / "out-parquet"))}
+    Path(out_file).write_text(json.dumps(report, indent=1))
+    print(json.dumps(report, indent=1))
+    ok = report["process_wall_s"]["worst"] < 60 and report["same_results_as_parquet_input"]
+    print(f"full path, worst {report['process_wall_s']['worst']:.2f}s: {'PASS' if ok else 'FAIL'} (limit 60 s)")
+    return 0 if ok else 1
+
+
+def api_run(work: Path, lines: int, batch_lines: int, out_file: str) -> int:
+    """Every line through POST /claims/stream of a real uvicorn process, one client, one request at a
+    time. The clock covers building the JSON, HTTP, validation, decisions, the durable ledger,
+    explanations and reading the JSON answer. The result is reported, not judged."""
+    meta = prepare(work, lines)
+    root = work / "store-api"
+    shutil.rmtree(root, ignore_errors=True)
+    shutil.copytree(work / "store", root)  # the service writes its ledger next to the store
+    Store(root).activate(meta["snapshots"][0], "bench")
+    frame = pl.read_parquet(meta["data"]).sort("sequence_id")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    key = "bench-feed-key-0123456789"
+    service = subprocess.Popen([sys.executable, "-m", "uvicorn", "app:create_app", "--factory", "--port", str(port), "--log-level", "warning"],
+                               cwd=HERE, env={**os.environ, "PRECEPT_STORE": str(root), "PRECEPT_API_KEY": key},
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    url, latest, seen, errors, times, adjustments = f"http://127.0.0.1:{port}", {}, 0, 0, [], 0
+    try:
+        with httpx.Client(base_url=url, timeout=300, headers={"X-API-Key": key}, trust_env=False) as client:
+            for _ in range(300):
+                try:
+                    client.get("/health")
+                    break
+                except httpx.TransportError:
+                    time.sleep(.2)
+            start = time.perf_counter()
+            for offset in range(0, lines, batch_lines):
+                body = {"lines": frame[offset:offset + batch_lines].select(COLUMNS).to_dicts()}
+                before = time.perf_counter()
+                reply = client.post("/claims/stream", json=body)
+                times.append(time.perf_counter() - before)
+                if reply.status_code != 200:
+                    errors += 1
+                    continue
+                answer = reply.json()
+                seen += len(answer["results"])
+                adjustments += len(answer["adjustments"])
+                for r in answer["results"] + answer["adjustments"]:
+                    latest[r["sequence_id"]] = (r["disposition"], tuple(sorted((e["kind"], e["rule_id"], e["quarter"]) for e in r["edits"])))
+            total = time.perf_counter() - start
+            received = client.get("/health").json()["lines_received"]
+            peak = psutil.Process(service.pid).memory_info().rss / 2 ** 20
+    finally:
+        service.terminate()
+        service.wait(30)
+    # the final answers must equal one direct pass of the engine over the same lines
+    results, edits = stream.decide(load_engines(work, meta["snapshots"][:1])[1][0], frame)
+    fired: dict[int, list] = {}
+    for seq, *edit in edits.select("sequence_id", "kind", "rule_id", "quarter").iter_rows():
+        fired.setdefault(seq, []).append(tuple(edit))
+    different = sum(latest.get(seq) != (disposition, tuple(sorted(fired.get(seq, []))))
+                    for seq, disposition in results.select("sequence_id", "disposition").iter_rows())
+    report = {"lines": lines, "data": "made-up tables and lines", "requests": len(times), "batch_lines": batch_lines, "machine": machine(),
+              "includes": "JSON both ways, HTTP on localhost, validation, decisions, durable ledger, explanations; one client, one request at a time",
+              "total_s": round(total, 2), "lines_per_second": round(lines / total), "under_60_s": round(total, 2) < 60,
+              "request_ms": {"median": round(statistics.median(times) * 1000, 1), "worst": round(max(times) * 1000, 1)},
+              "http_errors": errors, "lines_received_by_the_service": received, "lost": lines - len(latest), "duplicated": seen - len(latest),
+              "adjustments": adjustments, "differences_from_direct_run": different, "service_memory_mb": round(peak)}
+    Path(out_file).write_text(json.dumps(report, indent=1))
+    print(json.dumps(report, indent=1))
+    ok = errors == report["lost"] == report["duplicated"] == different == 0
+    print(f"API route {total:.1f}s for {lines} lines ({'under' if report['under_60_s'] else 'OVER'} 60 s); correctness {'PASS' if ok else 'FAIL'}")
+    return 0 if ok else 1
+
+
 # reload proof ------------------------------------------------------------------
+
+def write_ptp(columns: dict, path: Path) -> None:
+    """One compiled PTP table as CMS-style tab text."""
+    key = pl.Series(columns["key"])
+    base = pl.DataFrame({"a": key // ingest.CODE_BASE, "b": key % ingest.CODE_BASE,
+                         "eff": pl.Series(columns["effective"]), "del": pl.Series(columns["deletion"]),
+                         "ind": pl.Series(columns["indicator"])})
+    names = {int(v): decode(int(v)) for v in np.unique(np.concatenate([base["a"].to_numpy(), base["b"].to_numpy()]))}
+    text = lambda col: pl.col(col).replace_strict(names, return_dtype=pl.String)
+    path.parent.mkdir(parents=True)
+    base.select(pl.concat_str(
+        [text("a"), text("b"), pl.lit(""), pl.col("eff").cast(pl.String),
+         pl.when(pl.col("del") == ingest.OPEN_END).then(pl.lit("*")).otherwise(pl.col("del").cast(pl.String)),
+         pl.col("ind").cast(pl.String)], separator="\t").alias("line")).write_csv(path, include_header=False, quote_style="never")
+
 
 def reload_folders(store: Store, root: Path) -> list[Path]:
     """Two replacement files for one large PTP table (original and changed), plus a corrupt one."""
-    loaded = store.load(store.active())
-    c = loaded.tables["2027Q1", "PRA", "ptp"]["columns"]
-    key = pl.Series(c["key"])
-    base = pl.DataFrame({"a": key // ingest.CODE_BASE, "b": key % ingest.CODE_BASE,
-                         "eff": pl.Series(c["effective"]), "del": pl.Series(c["deletion"]),
-                         "ind": pl.Series(c["indicator"])})
-    names = {int(v): decode(int(v)) for v in np.unique(np.concatenate([base["a"].to_numpy(), base["b"].to_numpy()]))}
-    text = lambda col: pl.col(col).replace_strict(names, return_dtype=pl.String)
+    c = store.load(store.active()).tables["2027Q1", "PRA", "ptp"]["columns"]
     folders = []
     for variant in ("changed", "original", "corrupt"):
-        folder = root / variant / "2027Q1" / "ptp_pra"
-        folder.mkdir(parents=True)
+        # 0 and 1 swap; 9 (no active edit) stays, as real tables hold it
+        flipped = np.where(c["indicator"] == 9, 9, 1 - c["indicator"]) if variant == "changed" else c["indicator"]
+        path = root / variant / "2027Q1" / "ptp_pra" / "part.txt"
+        write_ptp({**c, "indicator": flipped}, path)
         if store.is_synthetic():
             (root / variant / "SYNTHETIC").write_text("made-up\n")
-        # 0 and 1 swap; 9 (no active edit) stays, as real tables hold it
-        flipped = pl.col("ind") if variant != "changed" else pl.when(pl.col("ind") == 9).then(9).otherwise(1 - pl.col("ind"))
-        lines = base.select(pl.concat_str(
-            [text("a"), text("b"), pl.lit(""), pl.col("eff").cast(pl.String),
-             pl.when(pl.col("del") == ingest.OPEN_END).then(pl.lit("*")).otherwise(pl.col("del").cast(pl.String)),
-             flipped.cast(pl.String)], separator="\t").alias("line"))
-        path = folder / "part.txt"
-        lines.write_csv(path, include_header=False, quote_style="never")
         if variant == "corrupt":
             with path.open("a") as f:
                 f.write("damaged\trow\n")
         folders.append(root / variant)
     return folders
+
+
+def new_quarter_folder(root: Path, ptp_rows: int = PTP_ROWS) -> Path:
+    """The files of a whole made-up quarter that no store holds yet, in the CMS layout."""
+    root.mkdir(parents=True)
+    (root / "SYNTHETIC").write_text("made-up\n")
+    for kind, table, c in quarter_tables(NEW_QUARTER, len(QUARTERS), ptp_rows):
+        folder = root / NEW_QUARTER / f"{kind}_{table.lower()}"
+        if kind == "ptp":
+            write_ptp(c, folder / "part.txt")
+            continue
+        folder.mkdir(parents=True)
+        rows = [f"{decode(int(code))},{value},{mai},made-up" for code, value, mai in zip(c["code"], c["value"], c["mai"])]
+        (folder / "part.csv").write_text("\n".join(["Made-up", "HCPCS/CPT Code,MUE Values,MUE Adjudication Indicator,MUE Rationale", *rows]) + "\n")
+    return root
+
+
+def quarter_of_dos() -> pl.Expr:
+    day = pl.col("dos").str.replace_all("-", "")
+    return day.str.slice(0, 4) + "Q" + ((day.str.slice(4, 2).cast(pl.Int32) + 2) // 3).cast(pl.String)
+
+
+def wrong_quarter_edits(frame: pl.DataFrame, edits: pl.DataFrame) -> int:
+    """Edits whose table quarter is not the quarter of the line's own date of service."""
+    dos = frame.select("sequence_id", quarter_of_dos=quarter_of_dos())
+    return edits.join(dos, on="sequence_id").filter(pl.col("quarter") != pl.col("quarter_of_dos")).height
+
+
+def new_quarter_proof(work: Path, lines: int = 1_000_000, ptp_rows: int = PTP_ROWS, batch_lines: int = 5_000,
+                      interval: float = 0.15) -> dict:
+    """Start with two quarters held. Stream lines dated in them (and a few dated in a third quarter,
+    which must stay undecided). Load the third quarter from its files while the stream runs, then
+    stream lines dated in all three. Check every line against the quarter of its own date, and
+    decide the lines of the first part again under the new snapshot: nothing may change."""
+    store = Store(work / "store")
+    build_tables(store, ptp_rows)
+    first = store.create_snapshot("proof")
+    store.activate(first, "proof")
+    held_before = sorted({q for q, _, _ in store.load(first).tables})
+    folder = new_quarter_folder(work / "incoming" / NEW_QUARTER, ptp_rows)
+    live = stream.Live(store)
+    # the new quarter's own codes and limits make its scenarios; the engine does not see this copy
+    preview = type("Preview", (), {"tables": {(NEW_QUARTER, table, kind): {"columns": c} for kind, table, c
+                                              in quarter_tables(NEW_QUARTER, len(QUARTERS), ptp_rows)}})
+    early, late_new = lines // 100, lines // 4
+    old = make_stream(live.snapshot, lines - early - late_new)
+    new = make_stream(preview, early + late_new, [NEW_QUARTER])
+    # each part gets its own patients, so no same-day group is ever split between two parts
+    own = lambda f, mark: f.with_columns(claim_id=pl.lit(mark) + pl.col("claim_id"), beneficiary=pl.lit(mark) + pl.col("beneficiary"))
+    bare = lambda f, mark: own(f.drop("sequence_id"), mark)
+    half = old.height // 2
+    before = stream.partition(claims.assign_sequence(pl.concat([bare(new[:early], "E"), bare(old[:half], "A")])), max(lines // 2 // batch_lines, 4))
+    after = stream.partition(claims.assign_sequence(pl.concat([bare(old[half:], "B"), bare(new[early:], "N")]), half + early + 1),
+                             max(lines // 2 // batch_lines, 4))
+    out = work / "out-new-quarter"
+    out.mkdir()
+    load: dict = {}
+    begin = time.perf_counter()
+
+    def loader():
+        load["started"] = time.perf_counter() - begin
+        try:
+            load["snapshot"] = live.reload(folder)
+        except Exception as error:  # reported by the caller; the stream must not hang on it
+            load["error"] = str(error)
+        load["finished"] = time.perf_counter() - begin
+
+    thread = threading.Thread(target=loader)
+    sent, pauses, durations, spans, ended, number = [], [], [], [], begin, 0
+
+    def process(batch):
+        nonlocal ended, number
+        due = begin + number * interval
+        time.sleep(max(0, due - time.perf_counter()))
+        started = time.perf_counter()
+        pauses.append(started - max(due, ended))
+        engine = live.engine  # pinned for the whole batch
+        stream.write_batch(out, number, *stream.decide(engine, batch))
+        ended = time.perf_counter()
+        durations.append(ended - started)
+        spans.append((started - begin, ended - begin))
+        sent.append(batch.with_columns(used=pl.lit(engine.snapshot_id)))
+        number += 1
+
+    for i, batch in enumerate(before):
+        if i == len(before) // 4:
+            thread.start()
+        process(batch)
+    repeats = 0
+    while thread.is_alive():  # the load is still running: keep the stream going, with new sequence ids
+        shift = lines + repeats * batch_lines * 10
+        batch = before[repeats % len(before)]
+        ids = pl.int_range(shift + 1, shift + 1 + batch.height, dtype=pl.Int64)
+        process(own(batch, f"R{repeats}-").with_columns(sequence_id=ids))
+        repeats += 1
+    thread.join()
+    if "error" in load:
+        raise RuntimeError("the new quarter did not load: " + load["error"])
+    for batch in after:
+        process(batch)
+    finished = ended - begin
+
+    frame = pl.concat(sent)
+    results, edits = stream.read_output(out), stream.read_output(out, "edits")
+    new_snapshot = store.load(store.active())
+    dated = frame.select("sequence_id", "used", quarter=quarter_of_dos()).join(
+        results.select("sequence_id", "disposition", "reason"), on="sequence_id")
+    fresh = dated.filter(pl.col("quarter") == NEW_QUARTER)
+    on_first, on_new = fresh.filter(pl.col("used") == first), fresh.filter(pl.col("used") == load["snapshot"])
+    no_quarter = lambda f: f.filter(pl.col("reason") == "NO_QUARTER").height
+    later = edits.join(dated.filter(pl.col("used") == load["snapshot"]).select("sequence_id"), on="sequence_id")
+
+    # decide every old-quarter line of the first snapshot again, now that the third quarter is held
+    earlier = frame.filter((pl.col("used") == first) & (quarter_of_dos() != NEW_QUARTER))
+    again = [stream.decide(live.engine, b.drop("used")) for b in stream.partition(earlier, max(earlier.height // 100_000, 1))]
+    ids = earlier.select("sequence_id")
+    recorded = stream._signature(results.join(ids, on="sequence_id"), edits.join(ids, on="sequence_id"))
+    replayed = stream._signature(pl.concat([r for r, _ in again]), pl.concat([e for _, e in again]))
+    same = recorded.join(replayed, on=recorded.columns, how="inner", nulls_equal=True).height
+    checks = [verify(live.store.load(s), frame.filter(pl.col("used") == s).drop("used"), out) for s in (first, load["snapshot"])]
+    mixed = sum(pl.read_parquet(p, columns=["snapshot_id"])["snapshot_id"].n_unique() > 1 for p in out.glob("results-*.parquet"))
+    return {
+        **stream.reconcile(frame, results), "data": "made-up tables and lines", "new_quarter": NEW_QUARTER,
+        "quarters_before": held_before, "quarters_after": sorted({q for q, _, _ in new_snapshot.tables}),
+        "rows_loaded": sum(r["rows"] for r in store.releases() if r["quarter"] == NEW_QUARTER),
+        "batches": number, "run_s": round(finished, 2), "offered_batch_interval_s": interval,
+        "load_s": round(load["finished"] - load["started"], 2),
+        "batches_finished_while_loading": sum(load["started"] < e < load["finished"] for _, e in spans),
+        "lines_by_quarter": dict(dated.group_by("quarter").len().sort("quarter").iter_rows()),
+        "new_quarter_lines_before_load": on_first.height, "new_quarter_lines_before_load_no_quarter": no_quarter(on_first),
+        "new_quarter_lines_after_load": on_new.height, "new_quarter_lines_after_load_no_quarter": no_quarter(on_new),
+        "edits_by_quarter_after_load": dict(later.group_by("quarter").len().sort("quarter").iter_rows()),
+        "edits_from_wrong_quarter": wrong_quarter_edits(frame, edits),
+        "batches_with_mixed_snapshots": mixed,
+        "earlier_quarters_decided_again": {"lines": earlier.height, "changed": earlier.height - same},
+        "reference_check": {k: sum(c[k] for c in checks) for k in ("lines_checked", "disagreements")},
+        "longest_processing_pause_ms": round(max(pauses) * 1000, 1),
+        "batch_ms_median": round(statistics.median(durations) * 1000, 1), "batch_ms_worst": round(max(durations) * 1000, 1),
+    }
+
+
+def new_quarter_passed(r: dict) -> bool:
+    return (r["lost"] == r["duplicated"] == r["unaccounted"] == r["source_line_mismatches"] == 0
+            and r["new_quarter"] not in r["quarters_before"] and r["new_quarter"] in r["quarters_after"]
+            and r["batches_finished_while_loading"] > 0 and r["batches_with_mixed_snapshots"] == 0
+            and r["edits_from_wrong_quarter"] == 0
+            and 0 < r["new_quarter_lines_before_load"] == r["new_quarter_lines_before_load_no_quarter"]
+            and r["new_quarter_lines_after_load"] > 0 and r["new_quarter_lines_after_load_no_quarter"] == 0
+            and r["earlier_quarters_decided_again"]["lines"] > 0 and r["earlier_quarters_decided_again"]["changed"] == 0
+            and r["reference_check"]["lines_checked"] > 0 and r["reference_check"]["disagreements"] == 0
+            and r["longest_processing_pause_ms"] < 100)
 
 
 def reload_proof(work: Path, lines: int = 1_000_000, reloads: int = 20, ptp_rows: int = PTP_ROWS,
@@ -443,9 +747,7 @@ def reload_proof(work: Path, lines: int = 1_000_000, reloads: int = 20, ptp_rows
     if passes > 1:
         frame = pl.concat([frame.with_columns(sequence_id=pl.col("sequence_id") + p * lines) for p in range(passes)])
     results, edits = stream.read_output(out), stream.read_output(out, "edits")
-    dos = frame.select("sequence_id", quarter_of_dos=pl.col("dos").str.slice(0, 4) + "Q" + (
-        (pl.col("dos").str.slice(4, 2).cast(pl.Int32) + 2) // 3).cast(pl.String))
-    wrong_quarter = edits.join(dos, on="sequence_id").filter(pl.col("quarter") != pl.col("quarter_of_dos")).height
+    wrong_quarter = wrong_quarter_edits(frame, edits)
     mixed = sum(pl.read_parquet(p, columns=["snapshot_id"])["snapshot_id"].n_unique() > 1
                 for p in out.glob("results-*.parquet"))
     return {
@@ -494,7 +796,7 @@ def reload_passed(report: dict, reloads: int, at_least: bool = False) -> bool:
             and report["longest_interpreter_stall_ms"] < 100)
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--lines", type=int, default=1_000_000)
     parser.add_argument("--runs", type=int, default=5)
@@ -502,6 +804,12 @@ def main() -> int:
     parser.add_argument("--work", default=str(HERE / ".local" / "bench"))
     parser.add_argument("--rules", type=int, default=0, help="run with this many custom rules that went through the gates")
     parser.add_argument("--reload", action="store_true", help="run the hot-reload proof instead")
+    parser.add_argument("--new-quarter", action="store_true", help="load a new quarter while lines are streaming")
+    parser.add_argument("--full-path", action="store_true", help="time table load, CSV input, decisions and explanations together")
+    parser.add_argument("--api", action="store_true", help="time the lines through POST /claims/stream")
+    parser.add_argument("--api-batch", type=int, default=10_000, help="lines per request with --api")
+    parser.add_argument("--full-child", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--csv", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--full-speed", action="store_true", help="with --reload: no pacing, reloads run continuously")
     parser.add_argument("--real-carrier", action="append", type=Path, metavar="CSV",
                         help="DE-SynPUF carrier file (repeat); builds the stream from real claims and the store in --work")
@@ -511,7 +819,16 @@ def main() -> int:
     parser.add_argument("--cold-child", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--cold-store", default="store", help=argparse.SUPPRESS)
     parser.add_argument("--cold-snapshot", action="append", help=argparse.SUPPRESS)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    chosen = lambda default: default if args.out == "bench_results.json" else args.out
+    if args.new_quarter:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            report = {**new_quarter_proof(Path(folder), args.lines), "machine": machine()}
+        Path(chosen("new_quarter_results.json")).write_text(json.dumps(report, indent=1))
+        print(json.dumps(report, indent=1))
+        ok = new_quarter_passed(report)
+        print("new-quarter proof:", "PASS" if ok else "FAIL")
+        return 0 if ok else 1
     if args.reload:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
             if args.real_store:
@@ -529,6 +846,13 @@ def main() -> int:
         return 0 if ok else 1
     work = Path(args.work)
     work.mkdir(parents=True, exist_ok=True)
+    if args.full_child:
+        full_child(work, args.cold_snapshot[0], args.csv)
+        return 0
+    if args.full_path:
+        return full_path_run(work, args.lines, args.runs, chosen("bench_full_path_results.json"))
+    if args.api:
+        return api_run(work, args.lines, args.api_batch, chosen("bench_api_results.json"))
     if args.cold_child and args.cold_snapshot:
         cold_child(work, args.cold_snapshot, str(work / f"claims-{args.lines}.parquet"), args.cold_store)
         return 0
@@ -555,10 +879,7 @@ def main() -> int:
         "lines": args.lines, "dataset_sha256": meta["sha256"], "batches": BATCHES,
         "snapshots_loaded": meta["snapshots"],
         "tables": {" ".join(k): len(next(iter(v["columns"].values()))) for k, v in loaded[0].tables.items()},
-        "machine": {"platform": platform.platform(), "processor": platform.processor(),
-                    "physical_cores": psutil.cpu_count(logical=False), "logical_cores": psutil.cpu_count(),
-                    "ram_gb": round(psutil.virtual_memory().total / 2 ** 30, 1),
-                    "python": platform.python_version(), "polars": pl.__version__, "numpy": np.__version__},
+        "machine": machine(),
         "cold": {k: summary([c[k] for c in cold]) for k in ("load_s", "matching_s", "end_to_end_s")},
         "warm": {k: summary([w[k] for w in warm]) for k in ("matching_s", "end_to_end_s")},
         "peak_memory_mb": round(peak),

@@ -20,6 +20,9 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [x] DONE  Real 2027Q1 tables (PTP PRA 2,641,856 rows, PTP OPH 1,871,935, MUE 15,275 / 15,225 / 3,154) and 1,000,000 lines from DE-SynPUF carrier files: 5 cold worst 1.62 s, 5 warm worst 1.46 s, peak 1,542 MB, 10-core 16 GB arm64 laptop (bench_real_results.json). 5,584 lines checked against the reference, 0 disagreements
 - [ ] TEAM  DE-SynPUF carrier 1A and 1B are the claim stream (dates, modifiers and units synthetic, D-30, D-31). **The outpatient file is missing**, so the stream has no outpatient claims; DME lines are 2% copies (D-32)
 
+- [x] DONE  Whole path timed: CSV in, table load, explanations, process start: 5.99 s worst of 3, made-up data, 4-core Linux server (bench_full_path_results.json)
+- [ ] TODO  **Through POST /claims/stream, one client: 75.9 s, over 60 s** on the same server (bench_api_results.json; 0 lost, 0 differences from a direct run). Rerun `python bench.py --api` on the laptop
+
 ## Hot reload and temporal correctness (20%)
 - [x] DONE  Quarter chosen by date of service; versions side by side
 - [x] DONE  Paced reload proof, restart and persistence fixes (made-up data: 20 reloads, 0 lost, longest pause 8.8 ms; real 2027Q1 tables and carrier claims: 20 reloads, 0 lost, longest pause 7.7 ms)
@@ -27,10 +30,13 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [x] DONE  Rollback lists the results affected by the bad release
 - [x] DONE  Replay claims under an original and a replacement (R1) release and list the changed decisions: `POST /replay/releases`, both engines, Proof tab, made-up data (test_proof.py `test_release_replay_*`, test_browser.py; D-53)
 
+- [x] DONE  **A new quarter**, held by nobody at the start, loads while lines run (made-up 2027Q2: 1,000,000 lines, 0 lost, 0 duplicated, 0 wrong-quarter edits, 0 of 225,534 earlier results changed; new_quarter_results.json, test_new_quarter.py). The two proofs above only swap releases of 2027Q1
+- [ ] TEAM  The same with two real quarters (needs 2026Q4 MUE and OPH PTP f1, or a later quarter)
+
 ## Code quality and tests (15%)
-- [x] DONE  Judge failures 1-15 fixed; 423 tests pass, coverage 93% (2026-12-23)
+- [x] DONE  Judge failures 1-15 fixed; 454 tests pass, coverage 94% (2026-12-23)
 - [x] DONE  Coverage 92% overall, 90% gate in .coveragerc. CI green on the last three runs (gh run list). Mutation tests beyond the five planted bugs: mutate.py, test_mutation_gaps.py, test_mutate.py; seed 7: 123/123 killed after fixes, 5 justified equivalents listed; seed 99 before fixes: 88.8% (sampled, not exhaustive)
-- [x] DONE  Fresh clone passes (earlier round; not rerun after this round's changes). Docker image built and run with the API key; check.py exits 1 until cases are reviewed and set B runs
+- [x] DONE  Fresh clone passes on Linux with Python 3.14, following the README (454 tests, 0 skipped, service, new-quarter load, certificate). Docker is built and started by CI, not on this machine; check.py exits 1 until cases are reviewed and set B runs
 - [x] DONE  Pushed to origin/main; .coverage no longer tracked (git ls-files .coverage is empty)
 
 ## Rule editor (10%)
@@ -65,7 +71,8 @@ Status: DONE, TODO, TEAM (needs a person or files).
 ## Added this round
 - [x] DONE  Decision certificate + verify.py; judge challenge; replay under any held release; quarter radar; rollback lists affected results; break-it panel (separate demo store); guided demo with reset; DEMO.md; LIMITATIONS.md
 - [x] DONE  Docker image built and run; CI workflow passes on GitHub; claim feed needs PRECEPT_API_KEY (test_auth.py test_claim_feed_*)
+- [ ] TEAM  Deploy: render.yaml is ready (test_deploy.py, CI runs the image on PORT=10000); someone with a Render account must create the Blueprint
 - [ ] TEAM  Real data covers 2027Q1 only; 2026Q4 is missing MUE and OPH, and there is no outpatient claim file
 
 ## PS3.txt check (2026-12-23)
-Each PS3 sentence has a test in test_ps3.py (modifiers 59/XE/XS/XP/XU/25, rule ID and table version, date-of-service quarter, MUE indicators, data-fit documentation, AI disclosure, public/synthetic data, anonymity, leads not accusations). Still not met: DE-SynPUF as the real claim stream, real MUE tables, 40+ real-row cases (TEAM).
+Each PS3 sentence has a test in test_ps3.py (modifiers 59/XE/XS/XP/XU/25, rule ID and table version, date-of-service quarter, MUE indicators, data-fit documentation, AI disclosure, public/synthetic data, anonymity, leads not accusations). Still not met: outpatient DE-SynPUF claims, a second complete real quarter, 40+ real-row cases (36 exist, not hand checked) (TEAM).

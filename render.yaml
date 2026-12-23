@@ -1,0 +1,26 @@
+# Render Blueprint: Dashboard > New > Blueprint > pick this repository. Made-up data only.
+# Free plan: no disk, so rules, claims and users are rebuilt from the sample on every restart, and the
+# service sleeps after 15 idle minutes. For data that stays, use a paid plan and add under the service:
+#   disk: {name: precept-data, mountPath: /data, sizeGB: 1}
+# Render makes the secrets below; read them in the service's Environment page.
+services:
+  - type: web
+    name: precept
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PRECEPT_SAMPLE
+        value: "1"
+      - key: PRECEPT_ADMIN_USER
+        value: judge
+      - key: PRECEPT_PASSWORD
+        generateValue: true
+      - key: PRECEPT_APPROVER_USER
+        value: second
+      - key: PRECEPT_APPROVER_PASSWORD
+        generateValue: true
+      - key: PRECEPT_API_KEY
+        generateValue: true
+      - key: PRECEPT_AUDIT_KEY
+        generateValue: true

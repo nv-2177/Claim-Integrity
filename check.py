@@ -3,11 +3,13 @@
 An expected edit matches only with the same line, edit type, rule ID, table version and
 line disposition. Every miss is listed for sets A and C; set B prints case IDs only.
 
-Usage: python check.py [--reference]
+Usage: python check.py [--reference] [--draft] [--json FILE]
 """
 from __future__ import annotations
 
 import csv
+import hashlib
+import json
 import os
 import sys
 import tempfile
@@ -132,13 +134,25 @@ def load_cases() -> dict[str, list[dict]]:
     return sets
 
 
+def input_hashes(root: Path) -> dict[str, str]:
+    """What a saved accuracy file was made from; the overview calls it stale when these differ."""
+    return {n: hashlib.sha256((Path(root) / n).read_bytes()).hexdigest() for n in ("gold_cases.csv", "engine.py", "engine_rules.py")}
+
+
+def totals(rows: list[dict], counts: dict, misses: list[str]) -> dict:
+    tp, fp, fn = (sum(c[i] for c in counts.values()) for i in range(3))
+    return {"cases": len({r["case_id"] for r in rows}), "lines": len(rows), "expected": tp + fn, "missed_lines": len(misses),
+            "precision": round(tp / (tp + fp), 4), "recall": round(tp / (tp + fn), 4)}
+
+
 def main(argv: list[str]) -> int:
     run = run_reference if "--reference" in argv else run_engine
-    failed = 0
+    failed, sets = 0, {}
     with tempfile.TemporaryDirectory() as folder:
         snapshot = sample_snapshot(Path(folder))
         for name, rows in sorted(load_cases().items()):
             counts, misses = score(snapshot, rows, run)
+            sets[name] = totals(rows, counts, misses)
             print(table(name, counts))
             print(f"set {name}: {len({r['case_id'] for r in rows})} cases, {len(misses)} missed lines")
             for miss in misses:
@@ -156,12 +170,18 @@ def main(argv: list[str]) -> int:
             store = Store(Path(folder) / "store")
             ingest.load(Path(root), store, "check")
             counts, misses = score(store.load(store.create_snapshot("check")), cases["B"], run)
+        sets["B"] = totals(cases["B"], counts, misses)
         print(table("B", counts))
         print(f"set B: {len({r['case_id'] for r in cases['B']})} cases, {len(misses)} missed lines")
         for miss in misses:
             print("  MISS", miss)
         failed += len(misses)
     unreviewed = sum(1 for rows in cases.values() for r in rows if not r.get("reviewer", "").strip())
+    if "--json" in argv:
+        Path(argv[argv.index("--json") + 1]).write_text(json.dumps({
+            "inputs": input_hashes(HERE), "engine": "reference" if "--reference" in argv else "fast", "sets": sets,
+            "lines": sum(len(rows) for rows in cases.values()), "unreviewed_lines": unreviewed,
+            "set_b": "not run" if no_b else "run"}, indent=1))
     if unreviewed:
         print(f"UNAPPROVED: {unreviewed} case lines have no reviewer sign-off")
     if no_b:
