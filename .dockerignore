@@ -1,0 +1,8 @@
+.git
+.local
+__pycache__
+*.db
+PS3.txt
+set_b_cases.csv
+.pytest_cache
+.coverage

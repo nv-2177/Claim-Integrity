@@ -137,3 +137,24 @@ def test_no_users_means_no_access_and_claims_still_flow(tmp_path, store):
     c = TestClient(app.create_app(str(store.root), str(tmp_path / "in")))
     assert c.get("/rules").status_code == 401
     assert c.post("/claims/stream", json={"lines": [row()]}).status_code == 200
+
+
+def test_command_line_adds_a_user_and_refuses_a_weak_password(store, monkeypatch, capsys):
+    monkeypatch.setenv("PRECEPT_PASSWORD", PASSWORD)
+    assert auth.main(["add", "carl", "author,auditor", "--store", str(store.root)]) == 0
+    token = auth.Auth(store.root / "auth.db").login("carl", PASSWORD)
+    assert auth.Auth(store.root / "auth.db").who(token) == ("carl", ["auditor", "author"])
+    monkeypatch.setenv("PRECEPT_PASSWORD", "short")
+    assert auth.main(["add", "dan", "author", "--store", str(store.root)]) == 1
+    assert "refused" in capsys.readouterr().out
+
+
+def test_signed_in_users_can_list_recent_lines_with_their_current_decision(api):
+    assert api.get("/lines").status_code == 401
+    api.post("/claims/stream", json={"lines": [row("Z4001", "2", ben="a", line_id="1"), row("Z4001", "9", ben="b", line_id="2")]})
+    eve = login(api, "eve")
+    out = api.get("/lines?limit=1", headers=eve).json()
+    assert [l["seq"] for l in out["lines"]] == [2] and out["lines"][0]["current"]["disposition"] == "DENY"
+    older = api.get("/lines?before=2&limit=10", headers=eve).json()
+    assert [l["seq"] for l in older["lines"]] == [1] and older["lines"][0]["code"] == "Z4001"
+    assert api.get("/lines?limit=0", headers=eve).status_code == 422

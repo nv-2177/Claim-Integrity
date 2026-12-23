@@ -98,6 +98,18 @@ class Ledger:
                 db.execute("ROLLBACK")
                 raise
 
+    def recent(self, limit: int, before: int | None = None) -> list[dict]:
+        """Newest lines first, each with its current result."""
+        with self._db() as db:
+            rows = db.execute("SELECT * FROM lines WHERE seq < ? ORDER BY seq DESC LIMIT ?",
+                              (before if before else 2 ** 62, limit)).fetchall()
+            out = []
+            for r in rows:
+                last = db.execute("SELECT record, version FROM results WHERE seq=? ORDER BY version DESC LIMIT 1", (r["seq"],)).fetchone()
+                out.append({"seq": r["seq"], **{c: r[c] for c in LINE_COLUMNS},
+                            "current": json.loads(last["record"]) if last else None, "version": last["version"] if last else None})
+        return out
+
     def versions(self, seq: int) -> list[dict]:
         with self._db() as db:
             rows = db.execute("SELECT record FROM results WHERE seq=? ORDER BY version", (seq,)).fetchall()

@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRECEPT</title>
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+<header>
+  <h1>PRECEPT</h1>
+  <nav id="tabs" hidden>
+    <button data-tab="claims" class="on">Claims</button>
+    <button data-tab="rules">Rule studio</button>
+    <button data-tab="sim">Simulator</button>
+    <button data-tab="releases">Releases</button>
+    <button data-tab="evidence">Evidence</button>
+  </nav>
+  <div id="who"></div>
+</header>
+<p id="status" role="status" aria-live="polite"></p>
+
+<main id="login">
+  <h2>Sign in</h2>
+  <form id="loginForm">
+    <label>Name <input name="user" autocomplete="username" required></label>
+    <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+    <button>Sign in</button>
+  </form>
+  <p class="note">Made-up data only. Nothing here is a coding or billing instruction.</p>
+</main>
+
+<main id="claims" class="tab" hidden>
+  <section>
+    <h2>Send lines</h2>
+    <p class="note">One line per row: claim_id,line_id,beneficiary,provider,dos,source,code,modifiers,units. Modifiers are separated by spaces. Source is practitioner, outpatient or dme.</p>
+    <textarea id="claimText" rows="5" spellcheck="false">c1,1,b1,p1,2027-02-01,practitioner,Z4001,,2</textarea>
+    <button id="sendClaims">Decide</button>
+  </section>
+  <section>
+    <h2>Recent lines</h2>
+    <button id="loadLines">Refresh</button>
+    <table id="lineTable"><thead><tr><th>Seq</th><th>Code</th><th>Date</th><th>Units</th><th>Outcome</th><th>Reason</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section id="trace" hidden>
+    <h2>Trace for line <span id="traceSeq"></span></h2>
+    <div id="traceBody"></div>
+  </section>
+</main>
+
+<main id="rules" class="tab" hidden>
+  <section>
+    <h2>Say it in words</h2>
+    <input id="sentence" size="80" maxlength="1000" placeholder="Deny Z4001 over 3 units on practitioner claims">
+    <button id="draftBtn">Draft</button>
+    <div id="draftOut" hidden>
+      <p id="draftHow" class="note"></p>
+      <ul id="draftQuestions"></ul>
+      <label>Rule (edit before saving)</label>
+      <textarea id="draftJson" rows="12" spellcheck="false"></textarea>
+      <button id="saveDraft">Save as a new version</button>
+    </div>
+  </section>
+  <section>
+    <h2>Rules</h2>
+    <button id="loadRules">Refresh</button>
+    <table id="ruleTable"><thead><tr><th>Rule</th><th>Ver</th><th>State</th><th>Author</th><th>Approver</th><th>Tested</th><th>Simulated</th><th>Says</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section id="ruleDetail" hidden>
+    <h2>Rule <span id="rdName"></span> version <span id="rdVer"></span></h2>
+    <div id="rdActions"></div>
+    <div id="rdResult"></div>
+    <h3>History</h3>
+    <div id="rdHistory"></div>
+  </section>
+</main>
+
+<main id="sim" class="tab" hidden>
+  <section>
+    <h2>What would change?</h2>
+    <p class="note">Replays the lines below under the live rules and under the rules with this version added. Nothing goes live.</p>
+    <label>Rule <input id="simRule" size="20"></label>
+    <label>Version <input id="simVer" size="3" value="1"></label>
+    <textarea id="simText" rows="6" spellcheck="false"></textarea>
+    <button id="simRecent">Use recent lines</button>
+    <button id="simRun">Simulate</button>
+    <div id="simOut"></div>
+  </section>
+</main>
+
+<main id="releases" class="tab" hidden>
+  <section>
+    <h2>Releases</h2>
+    <button id="loadReleases">Refresh</button>
+    <p>Active snapshot: <code id="activeSnap"></code> <span id="synthFlag"></span></p>
+    <table id="relTable"><thead><tr><th>Quarter</th><th>Table</th><th>Kind</th><th>Release</th><th>Rows</th><th>Hash</th></tr></thead><tbody></tbody></table>
+    <h3>Rules bound to the snapshot</h3>
+    <ul id="snapRules"></ul>
+  </section>
+  <section>
+    <h2>Load a folder</h2>
+    <p class="note">The folder must be inside the server's incoming area. A refused file changes nothing.</p>
+    <input id="folder" placeholder="folder name" pattern="[A-Za-z0-9_-]+">
+    <button id="loadFolder">Load and switch</button>
+    <button id="rollbackSnap">Roll back to the previous snapshot</button>
+    <input id="snapId" placeholder="snapshot id"><button id="activateSnap">Activate</button>
+  </section>
+</main>
+
+<main id="evidence" class="tab" hidden>
+  <section>
+    <h2>Audit log</h2>
+    <button id="loadAudit">Refresh</button>
+    <p id="auditState"></p>
+    <table id="auditTable"><thead><tr><th>#</th><th>When</th><th>Who</th><th>Action</th><th>Detail</th></tr></thead><tbody></tbody></table>
+  </section>
+  <section>
+    <h2>Replay a decision</h2>
+    <p class="note">Every result keeps the snapshot it was decided under. Rule versions are bound to that snapshot.</p>
+    <input id="evSeq" type="number" min="1" placeholder="sequence id">
+    <button id="evGo">Show</button>
+    <div id="evOut"></div>
+  </section>
+</main>
+<script src="/ui/app.js"></script>
+</body>
+</html>

@@ -12,9 +12,10 @@ import threading
 from pathlib import Path
 
 import polars as pl
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import assistant
@@ -97,6 +98,20 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
     ANY = ("author", "approver", "auditor")
 
 
+    @app.middleware("http")
+    async def headers(request, call_next):
+        reply = await call_next(request)
+        reply.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+        reply.headers["X-Content-Type-Options"] = "nosniff"
+        reply.headers["Cache-Control"] = "no-store"
+        return reply
+
+    app.mount("/ui", StaticFiles(directory=Path(__file__).parent / "ui", html=True), name="ui")
+
+    @app.get("/", include_in_schema=False)
+    def home():
+        return RedirectResponse("/ui/")
+
     @app.exception_handler(RequestValidationError)
     def invalid(_, error: RequestValidationError):
         # never echo the input back: it may hold text that cannot be encoded
@@ -161,6 +176,11 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
         if not versions:
             raise HTTPException(404, "no such line")
         return {"current": versions[-1], "superseded": versions[:-1]}
+
+    @app.get("/lines")
+    def recent_lines(limit: int = Query(50, ge=1, le=200), before: int | None = Query(None, ge=1),
+                     user: str = Depends(need(*ANY))):
+        return {"lines": ledger.recent(limit, before)}
 
     @app.post("/releases")
     def releases(release: Release, user: str = Depends(need("approver"))):

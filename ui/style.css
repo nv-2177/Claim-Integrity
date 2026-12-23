@@ -1,0 +1,27 @@
+:root { --ink:#1b1f24; --mute:#59636e; --line:#d0d7de; --bg:#f6f8fa; --ok:#1a7f37; --bad:#cf222e; --warn:#9a6700; --accent:#0969da; }
+* { box-sizing: border-box; }
+body { font: 14px/1.45 system-ui, sans-serif; color: var(--ink); background: #fff; margin: 0; }
+header { display: flex; align-items: center; gap: 1.5rem; padding: .6rem 1rem; border-bottom: 1px solid var(--line); background: var(--bg); }
+h1 { font-size: 1.1rem; margin: 0; letter-spacing: .08em; }
+h2 { font-size: 1.05rem; margin: 0 0 .5rem; } h3 { font-size: .95rem; margin: 1rem 0 .3rem; }
+nav button { border: 0; background: none; padding: .4rem .7rem; cursor: pointer; border-bottom: 2px solid transparent; font: inherit; }
+nav button.on { border-color: var(--accent); font-weight: 600; }
+#who { margin-left: auto; color: var(--mute); }
+main { padding: 1rem; max-width: 1200px; margin: 0 auto; }
+section { margin-bottom: 1.5rem; }
+textarea, input { font: inherit; padding: .35rem; border: 1px solid var(--line); border-radius: 4px; }
+textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 12.5px; }
+button { font: inherit; padding: .35rem .8rem; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); cursor: pointer; }
+button:hover { border-color: var(--accent); } button:disabled { opacity: .45; cursor: not-allowed; }
+table { border-collapse: collapse; width: 100%; margin-top: .5rem; }
+th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--mute); font-weight: 600; }
+tbody tr.pick { cursor: pointer; } tbody tr.pick:hover { background: var(--bg); }
+.note { color: var(--mute); margin: .2rem 0 .5rem; }
+.tag { padding: 0 .4rem; border-radius: 3px; border: 1px solid var(--line); font-size: 12px; }
+.PAY, .ok { color: var(--ok); } .DENY, .bad { color: var(--bad); } .NOT_EVALUABLE, .warn { color: var(--warn); } .QUARANTINED { color: var(--mute); }
+#status { margin: 0; padding: .3rem 1rem; min-height: 1.6rem; }
+#status.error { background: #ffebe9; color: var(--bad); } #status.good { background: #dafbe1; color: var(--ok); }
+pre { background: var(--bg); padding: .5rem; overflow: auto; border-radius: 4px; max-height: 24rem; }
+.card { border: 1px solid var(--line); border-radius: 6px; padding: .5rem .7rem; margin: .4rem 0; }
+label { display: inline-block; margin-right: .8rem; } #loginForm label { display: block; margin: .5rem 0; }
