@@ -30,7 +30,7 @@ before the Phase 3 gate.
 | D-09 | The deletion date is the **last active day**: an edit applies on it and not after. | OUR-ASSUMPTION | MTG ("the last date that an edit is active") |
 | D-10 | Listed modifiers: E1-E4, FA, F1-F9, TA, T1-T9, LT, RT, LC, LD, RC, LM, RI, 24, 25, 57, 58, 78, 79, 27, 59, 91, XE, XS, XP, XU. 22, 76, 77 and all others never bypass. | CMS-DOCUMENTED | PM Ch. I E |
 | D-11 | 59, XE, XP, XS, XU may be on either line. | CMS-DOCUMENTED | MLN59 p.4 |
-| D-12 | 24, 25, 27, 57 count only on an evaluation and management (E/M) line, in either column. E/M = 99202-99499, 92002-92014; in made-up sample data, any Y code. | OUR-ASSUMPTION | MTG states this for 25; 24, 27, 57 by analogy |
+| D-12 | 24, 25, 27, 57 count only on an evaluation and management (E/M) line, in either column. E/M = 99202-99499, 92002-92014; in made-up sample data, any Y code. Addendum: code G0463 counts as E/M for modifiers 25 and 27 only, and only on hospital outpatient lines (not 24 or 57, not practitioner lines). | OUR-ASSUMPTION | MTG states this for 25; 24, 27, 57 by analogy |
 | D-13 | An anatomic modifier on either line bypasses, **except** when both lines carry the same anatomic modifier. Then only an additional PTP-associated modifier on one of the lines bypasses: 58, 59, 78, 79, 91, XE, XP, XS, XU, or 24/25/27/57 on an E/M line. | CMS-DOCUMENTED | R10878CP (s.20.9.1) |
 | D-14 | 58, 78, 79 and 91 count on either line. | OUR-ASSUMPTION | R10878CP: "appropriately appended to one of the codes"; we do not test appropriateness |
 | D-15 | PTP and day-level MUE group by claim source, beneficiary, provider and date of service, across claims. "Provider" is the provider ID as supplied. | CMS-DOCUMENTED for beneficiary, provider, date; OUR-ASSUMPTION for separating sources | PM Intro, Ch. I |
@@ -76,6 +76,8 @@ before the Phase 3 gate.
 | D-33 | The benchmark stream is entirely made up. 2% of same-day groups get a labelled injected PTP or MUE scenario taken from the 2027 Q1 practitioner tables; not all fire, because the group may be another quarter or source. Natural and injected rates are reported separately. |
 | D-34 | A late line makes its whole same-day group be decided again with the snapshot then in service. Lines whose outcome changes get a new version superseding the old. |
 | D-35 | Reload: compile in a separate process, verify array hashes, require both engines to agree on sample cases from the new tables, then swap one reference. A batch keeps the engine it started with. A refused file changes nothing. |
+| D-36 | A store holds either made-up sample data or real data, never both. Sample folders carry a `SYNTHETIC` marker file; loading a folder of the other kind into the store is refused. |
+| D-37 | A folder is loaded whole or not at all: if any release in it is refused (or a file in a table folder is not readable by the loader), every refusal is audited and nothing from that folder is registered, so it can never reach a later snapshot. |
 
 ## Data handling
 

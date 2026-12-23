@@ -88,7 +88,8 @@ def validate(line: ClaimLine, tables: Tables):
         return Quarantine.NO_QUARTER, None
     modifiers &= LISTED
     if not _is_em(code, tables.synthetic):
-        modifiers -= EM_ONLY  # D-12
+        keep = {"25", "27"} if code == "G0463" and TABLE_OF[source] == "OPH" else set()  # D-12 addendum
+        modifiers -= EM_ONLY - keep  # D-12
     return None, dict(seq=line.sequence_id, source=source, table=TABLE_OF[source], code=code,
                       mods=modifiers, units=int(float(text["units"])), quarter=quarter,
                       day=day.year * 10000 + day.month * 100 + day.day,

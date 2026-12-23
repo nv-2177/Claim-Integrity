@@ -381,3 +381,34 @@ def test_peak_memory_is_in_megabytes():
     block = np.ones(25_000_000)  # about 200 MB, touched
     assert block.sum() > 0
     assert 150 < bench.peak_memory_mb() < 6000
+
+
+# D-12 addendum: G0463 counts as E/M for modifiers 25 and 27, on hospital outpatient lines only
+def _real_two_tables(tmp_path):
+    head = "Pre\nC1\tC2\t*\tEff\tDel\tMod\tR\n"
+    root = tmp_path / "g"
+    for table in ("pra", "oph"):
+        (root / "2027Q1" / f"ptp_{table}").mkdir(parents=True)
+        (root / "2027Q1" / f"mue_{table}").mkdir(parents=True)
+        (root / "2027Q1" / f"ptp_{table}" / "a.txt").write_text(head + "11111\tG0463\t\t20200101\t*\t1\tx\n")
+        (root / "2027Q1" / f"mue_{table}" / "a.csv").write_text(
+            "HCPCS/CPT Code,MUE Values,MUE Adjudication Indicator\n11111,9,1 Line\n")
+    s = Store(tmp_path / "gs")
+    assert not ingest.load(root, s, "t")[1]
+    s.activate(s.create_snapshot("t"), "t")
+    return s
+
+
+@pytest.mark.parametrize("source, modifier, expected", [
+    ("outpatient", "25", "PAY"), ("outpatient", "27", "PAY"), ("outpatient", "24", "DENY"),
+    ("outpatient", "57", "DENY"), ("practitioner", "25", "DENY"), ("practitioner", "27", "DENY")])
+def test_g0463_is_em_for_25_and_27_on_outpatient_lines_only(tmp_path, source, modifier, expected):
+    import reference
+    from schemas import ClaimLine
+    s = _real_two_tables(tmp_path)
+    rows = [row("11111", "1", source=source, line_id="1"), row("G0463", "1", source=source, mods=modifier, line_id="2")]
+    got = _engine(s).run(_frame(rows)).results["disposition"].to_list()[1]
+    want = reference.evaluate(s.load(s.active()), [ClaimLine(
+        r["claim_id"], r["line_id"], r["beneficiary"], r["provider"], r["dos"], r["source"], r["code"],
+        tuple(r["modifiers"].split()), r["units"], i + 1) for i, r in enumerate(rows)])[1].disposition.value
+    assert got == want == expected

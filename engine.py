@@ -26,6 +26,7 @@ LISTED = ANATOMIC + EM_ONLY + OTHER
 BIT = {m: 1 << i for i, m in enumerate(LISTED)}
 ANATOMIC_MASK = sum(BIT[m] for m in ANATOMIC)
 EM_MASK = sum(BIT[m] for m in EM_ONLY)
+G0463_MASK = BIT["25"] | BIT["27"]  # D-12 addendum: G0463 on hospital outpatient lines
 
 
 @dataclass
@@ -131,7 +132,9 @@ class Engine:
         np.add.at(mask, held["i"].to_numpy(), held["bit"].to_numpy())
         a = {name: good[name].to_numpy() for name in ("sequence_id", "cid", "gid", "day", "qid", "table", "code")}
         a["units"] = good["qty"].to_numpy().astype(np.int64)
-        a["mods"] = np.where(good["em"].to_numpy(), mask, mask & ~EM_MASK)  # D-12
+        clinic = (good["code"] == "G0463").to_numpy() & (a["table"] == TABLE_NAMES.index("OPH"))
+        a["mods"] = np.where(good["em"].to_numpy(), mask,
+                             np.where(clinic, mask & ~EM_MASK | (mask & G0463_MASK), mask & ~EM_MASK))  # D-12
         a["cid"] = a["cid"].astype(np.int64)
         return a
 
