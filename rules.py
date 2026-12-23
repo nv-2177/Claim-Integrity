@@ -539,7 +539,7 @@ def generate_tests(rule: Rule, held: dict) -> tuple[list[RuleTest], list[str]]:
             for label, number, fire in (("range start", n1, True), ("range end", n2, True),
                                         ("just before the range", n1 - 1, False), ("just after the range", n2 + 1, False)):
                 text = code_from_key(shape, number)
-                if text and CODE.match(text):
+                if text and CODE.match(text) and (fire or not any(s == code_key(text)[0] and a <= code_key(text)[1] <= b for s, a, b in code_spans(rule.codes))):
                     add(f"{label} ({text})", fire, code=text)
         else:
             add(f"listed code {code} fires", True, code=code)

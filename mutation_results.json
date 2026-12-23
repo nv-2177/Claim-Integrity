@@ -1,0 +1,45 @@
+{
+ "seed": 7,
+ "mutants": 123,
+ "killed": 123,
+ "survived": 0,
+ "score": 1.0,
+ "equivalent": [
+  {
+   "file": "engine.py",
+   "line": 218,
+   "change": "2 -> 3",
+   "status": "equivalent",
+   "why": "DME lines would enter the pair search but are filtered out per table afterwards: only slower"
+  },
+  {
+   "file": "verify.py",
+   "line": 89,
+   "change": "+ <-> -",
+   "status": "equivalent",
+   "why": "only the number in an error message"
+  },
+  {
+   "file": "verify.py",
+   "line": 62,
+   "change": "NotEq -> Eq",
+   "status": "equivalent",
+   "why": "only the wording of an error message; the check itself is unchanged"
+  },
+  {
+   "file": "auth.py",
+   "line": 104,
+   "change": "Lt -> LtE",
+   "status": "equivalent",
+   "why": "differs only when a session expires at the exact same clock reading"
+  },
+  {
+   "file": "stream.py",
+   "line": 48,
+   "change": "+ <-> -",
+   "status": "equivalent",
+   "why": "batch numbers are labels: shifting them groups the same lines together"
+  }
+ ],
+ "survivors": []
+}

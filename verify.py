@@ -41,6 +41,10 @@ def as_day(number):
     return date(number // 10000, number // 100 % 100, number % 100)
 
 
+def got_disposition(result):
+    return result.get("disposition")
+
+
 def verify(cert, key=None):
     """Return a list of (name, ok, detail)."""
     out = []
@@ -114,6 +118,16 @@ def verify(cert, key=None):
                     check(f"{tag} a row is active on the date of service", bool(live))
                     if kind == "BYPASS":
                         check(f"{tag} the row allows a modifier bypass", any(r["indicator"] == 1 for r in live))
+        reason = result.get("reason")
+        if reason is not None or result["disposition"] in ("NOT_EVALUABLE", "QUARANTINED"):
+            family = "NOT_EVALUABLE" if reason in ("NO_QUARTER", "EDIT_LOOP", "CUSTOM_REVIEW") else "QUARANTINED"
+            check("the reason belongs to the outcome", reason is not None and result["disposition"] == family,
+                  f"reason {reason} with outcome {result['disposition']}")
+        if dos and table and got_disposition(result) != "QUARANTINED":
+            held = (quarter, table, "mue") in releases and (table == "DME" or (quarter, table, "ptp") in releases)
+            check("a table is held for the date of service exactly when the line was evaluated",
+                  held == (result.get("reason") != "NO_QUARTER"),
+                  f"{'held' if held else 'not held'} in {quarter} {table}, reason {result.get('reason')}")
         deny = any(k in ("PTP", "MUE", "CUSTOM") for k in kinds)
         hold = any(k in ("CYCLE", "CUSTOM_REVIEW") for k in kinds)
         got = result["disposition"]

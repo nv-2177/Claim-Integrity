@@ -103,7 +103,7 @@ class Proof:
 
     @staticmethod
     def signature(result: dict) -> list:
-        return sorted((e["kind"], e["rule_id"], e["quarter"], e["release"], e.get("rule_version") or 0)
+        return sorted((e["kind"], e["rule_id"], e["quarter"], e["release"], e.get("rule_version") or 0, bool(e.get("reviewable")))
                       for e in result["edits"])
 
     def challenge(self, lines: list[dict], sid: str | None = None) -> dict:
