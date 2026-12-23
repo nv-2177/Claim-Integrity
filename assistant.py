@@ -209,10 +209,10 @@ def draft_with_llm(text: str, transport: httpx.BaseTransport | None = None, key:
     return None if draft.problems else draft
 
 
-def draft(text: str, transport: httpx.BaseTransport | None = None) -> Draft:
+def draft(text: str, transport: httpx.BaseTransport | None = None, use_llm: bool = True) -> Draft:
     """LLM when configured and valid, otherwise the offline templates."""
     if not isinstance(text, str) or not text.strip():
         raise R.RuleError(["write the rule in a sentence"])
     if len(text) > 1000:
         raise R.RuleError(["keep the sentence under 1000 characters"])
-    return draft_with_llm(text, transport) or draft_offline(text)
+    return (use_llm and draft_with_llm(text, transport)) or draft_offline(text)

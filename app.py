@@ -17,7 +17,10 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+import assistant
+import rules as R
 import stream
+from rulebook import RuleBook, RuleBookError
 from engine import COLUMNS, REASONS, explain
 from stream import group_keys
 from ledger import Ledger, body_hash, group_key
@@ -44,6 +47,26 @@ class Batch(BaseModel):
 
 class Release(BaseModel):
     folder: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+
+
+class Draft(BaseModel):
+    text: str = Field(min_length=1, max_length=1000)
+    use_llm: bool = True
+
+
+class NewRule(BaseModel):
+    rule: dict
+    author: str = Field(min_length=1, max_length=64)
+    drafted_from: str = Field("", max_length=1000)
+
+
+class Who(BaseModel):
+    actor: str = Field(min_length=1, max_length=64)
+
+
+class Simulate(BaseModel):
+    actor: str = Field(min_length=1, max_length=64)
+    lines: list[Line] = Field(min_length=1, max_length=MAX_LINES)
 
 
 def create_app(store_dir: str | None = None, incoming: str | None = None) -> FastAPI:
@@ -134,5 +157,73 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
     @app.post("/snapshots/{snapshot_id}/activate")
     def activate(snapshot_id: str):
         return {"active_snapshot": guarded(lambda: live.switch(snapshot_id, "api"))}
+
+    # rule studio. Names come from the request body: there is no authentication yet (D-43),
+    # so "the author cannot approve" holds for honest callers only.
+    book = RuleBook(store, lambda: (live.engine, live.snapshot), live.switch)
+
+    def ruled(action):
+        try:
+            with lock:
+                return action()
+        except (RuleBookError, R.RuleError, StoreError, stream.ReloadError) as error:
+            raise HTTPException(409, str(error)) from error
+
+    @app.post("/rules/draft")
+    def rules_draft(body: Draft):
+        """Plain words to a rule draft. Nothing is saved; the author reads it and POSTs /rules."""
+        try:
+            d = assistant.draft(body.text, use_llm=body.use_llm)
+        except R.RuleError as error:
+            raise HTTPException(422, str(error)) from error
+        return {"rule": d.rule, "how": d.how, "unused": d.unused, "questions": d.questions, "problems": d.problems}
+
+    @app.post("/rules", status_code=201)
+    def rules_create(body: NewRule):
+        rule_id, version = ruled(lambda: book.create(body.rule, body.author, body.drafted_from))
+        return {"rule_id": rule_id, "version": version}
+
+    @app.get("/rules")
+    def rules_list():
+        return book.list_rules()
+
+    @app.get("/rules/{rule_id}")
+    def rules_history(rule_id: str):
+        return ruled(lambda: book.history(rule_id))
+
+    @app.get("/rules/{rule_id}/versions/{version}/check")
+    def rules_check(rule_id: str, version: int):
+        return ruled(lambda: book.check(rule_id, version))
+
+    @app.post("/rules/{rule_id}/versions/{version}/test")
+    def rules_test(rule_id: str, version: int, who: Who):
+        return ruled(lambda: book.test(rule_id, version, who.actor))
+
+    @app.post("/rules/{rule_id}/versions/{version}/simulate")
+    def rules_simulate(rule_id: str, version: int, body: Simulate):
+        frame = pl.DataFrame([l.model_dump() for l in body.lines], schema={c: pl.String for c in COLUMNS}).with_columns(
+            sequence_id=pl.int_range(1, len(body.lines) + 1, dtype=pl.Int64))
+        return ruled(lambda: book.simulate(rule_id, version, frame, body.actor))
+
+    @app.post("/rules/{rule_id}/versions/{version}/approve")
+    def rules_approve(rule_id: str, version: int, who: Who):
+        ruled(lambda: book.approve(rule_id, version, who.actor))
+        return {"state": "approved"}
+
+    @app.post("/rules/{rule_id}/versions/{version}/shadow")
+    def rules_shadow(rule_id: str, version: int, who: Who):
+        return {"active_snapshot": ruled(lambda: book.shadow(rule_id, version, who.actor))}
+
+    @app.post("/rules/{rule_id}/versions/{version}/activate")
+    def rules_activate(rule_id: str, version: int, who: Who):
+        return {"active_snapshot": ruled(lambda: book.activate(rule_id, version, who.actor))}
+
+    @app.post("/rules/{rule_id}/versions/{version}/retire")
+    def rules_retire(rule_id: str, version: int, who: Who):
+        return {"active_snapshot": ruled(lambda: book.retire(rule_id, version, who.actor))}
+
+    @app.post("/rules/{rule_id}/rollback")
+    def rules_rollback(rule_id: str, who: Who):
+        return {"active_snapshot": ruled(lambda: book.rollback(rule_id, who.actor))}
 
     return app
