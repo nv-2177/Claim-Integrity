@@ -8,9 +8,11 @@
   "duplicate_source_lines": 1000,
   "processed": 1000000,
   "quarantined": 0,
+  "not_evaluable": 0,
   "adjustments": 0,
   "batches": 200,
-  "run_s": 149.31,
+  "passes": 1,
+  "run_s": 149.3,
   "offered_batch_interval_s": 0.75,
   "reloads_completed": 20,
   "reloads_during_run": 20,
@@ -18,11 +20,11 @@
   "snapshots_used_by_batches": 21,
   "batches_with_mixed_snapshots": 0,
   "edits_from_wrong_quarter": 0,
-  "longest_processing_pause_ms": 6.9,
-  "longest_interpreter_stall_ms": 17.3,
-  "batch_ms_median": 60.2,
-  "batch_ms_worst": 73.6,
-  "reload_s_worst": 1.12
+  "longest_processing_pause_ms": 9.4,
+  "longest_interpreter_stall_ms": 13.0,
+  "batch_ms_median": 61.2,
+  "batch_ms_worst": 98.9,
+  "reload_s_worst": 1.37
  },
  "kill_restart": {
   "committed_before_kill": 25,
@@ -36,6 +38,7 @@
   "duplicate_source_lines": 0,
   "processed": 200000,
   "quarantined": 0,
+  "not_evaluable": 0,
   "adjustments": 0
  }
 }

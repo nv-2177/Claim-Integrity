@@ -67,3 +67,17 @@ lines, results and ids live in `claims.db` and an `Idempotency-Key` header makes
 Re-run on this Mac (Apple arm, 10 cores): 1M-line benchmark worst 3.56 s; paced reload proof longest
 pause 6.9 ms; full-speed reload proof (1M lines in 7.7 s, 6 reloads, one corrupt file) longest pause 8.9 ms.
 Not changed: set B and DE-SynPUF still need real files; cases still need a reviewer.
+
+## Outcomes, G0463, full-speed proof, rule studio (this round)
+
+- Outcomes are PAY, DENY, NOT_EVALUABLE, QUARANTINED (D-38). `test_fixes.py` and the gold cases cover them.
+- G0463 counts as E/M for modifiers 25 and 27 on hospital outpatient lines only (D-12 addendum, OUR-ASSUMPTION).
+- Full-speed reload proof repeats the stream until 20 reloads finish: 3 passes, 20 reloads in the run, 0 lost,
+  0 duplicated, longest processing pause 8.4 ms.
+- Rule studio (D-39 to D-48): `rules.py`, `engine_rules.py`, `rulebook.py`, `assistant.py`, endpoints in `app.py`.
+  191 tests pass in total (`test_rules.py` 62, `test_rules_api.py` 4).
+- `python bench.py --rules 500`: 500 made-up rules each went through create, generated tests, approval by a second
+  name and simulation (gates took 144 s). One switch then bound all 500. 1,000,000 lines: worst 4.01 s of 3 runs
+  (3.27 s without rules); 474 of 500 rules fired at least once; 0 disagreements with the reference engine on 12,049
+  lines. Cold start with rules was not timed.
+- Still open: UI, real CMS and DE-SynPUF files, case review, coverage, Dockerfile, API authentication.
