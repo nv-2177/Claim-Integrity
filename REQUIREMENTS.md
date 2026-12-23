@@ -25,10 +25,10 @@ The line-by-line check of PS3.txt is at the end of this file.
 | Rule studio: duplicate, overlap, contradiction, shadowed, CMS-covered findings with an example | rules.py | test_rules.py (detection tests) | done |
 | Rule studio: generated boundary tests, old-vs-new simulation | rules.py, rulebook.py | test_rules.py (5 planted-bug mutations, simulation) | done |
 | Custom rules in both engines | engine_rules.py, reference.py | engine-vs-reference fuzz in test_rules.py | done |
-| API: claims, results, releases, activate, rollback, health, rules | app.py | test_fixes.py, test_rules_api.py | part: no authentication (D-43); evidence endpoints not built |
-| UI screens | index.html, app.js, style.css | | todo (P7) |
+| API: claims, results, releases, activate, rollback, health, rules, audit | app.py | test_fixes.py, test_rules_api.py, test_auth.py | done; sign-in and roles (D-49); the claim feed itself is open |
+| UI screens | ui/ | test_ui.py | part: built and served; **not driven in a browser** |
 | Advisory insights (optional) | insights.py | | todo (P7) |
-| Release checks, coverage 90%+, Docker, docs | check.py, Dockerfile, README.md, AI_USE.md | | todo (P8) |
+| Release checks, coverage 90%+, Docker, docs | check.py, Dockerfile, README.md, AI_USE.md, .coveragerc | `coverage report` | part: 93% coverage; Dockerfile **not built**; check.py fails until cases are reviewed and set B runs |
 
 ## Gaps and contradictions found in the brief
 
@@ -48,12 +48,12 @@ Lines are numbered as in PS3.txt. Met means built and run on made-up data only.
 
 | Lines | Requirement | Status | Where |
 |---|---|---|---|
-| 15-17 | Smart rule editor: plain language, versioning, conflict and duplicate detection, impact simulation | Met in the API and library. **No UI** (P7). LLM route never run against the real service | assistant.py, rules.py, rulebook.py, app.py |
+| 15-17 | Smart rule editor: plain language, versioning, conflict and duplicate detection, impact simulation | Met in the API, library and UI (UI not driven in a browser). LLM route never run against the real service | assistant.py, rules.py, rulebook.py, app.py |
 | 18-19 | Engine loads PTP and MUE, returns edits with rule ID and table version | Met | engine.py, test_engine.py |
 | 20-21 | Several table versions side by side, picked by date of service | Met | store.py, engine.py |
 | 22, 35-36 | Hot reload with no downtime or dropped claims | Met on made-up data: 20 reloads, 0 lost, longest pause 9.4 ms paced, 8.4 ms full speed | bench.py --reload |
 | 23-24 | Team-built test set, precision and recall | Part: sets A and C score 1.0000; **set B needs real CMS files; cases have no reviewer** | check.py, gold_cases.csv |
-| 26-29 | Read CMS PTP and MUE files | **Not met on real files**: only the made-up sample format was tested. No real file was received | ingest.py |
+| 26-29 | Read CMS PTP and MUE files | **Part**: real PTP loads (2027Q1 PRA and OPH, 2026Q4 PRA). **No MUE files received; 2026Q4 OPH part f1 missing** | ingest.py |
 | 30 | DE-SynPUF as the claim stream | **Not met**: no DE-SynPUF files received; the reader exists and is tested on made-up rows | claims.py |
 | 32 | 1M lines under 60 s | Met: 3.70 s worst; 4.01 s with 500 rules | bench.py |
 | 33-34 | Q1 claim uses Q1 tables after Q3 is loaded | Met | test_engine.py, reload proof (0 wrong-quarter edits) |
@@ -63,6 +63,6 @@ Lines are numbered as in PS3.txt. Met means built and run on made-up data only.
 | 46-58 | Evaluation criteria | Accuracy: part (above). Throughput: met. Reload: met. Code quality: 191 tests pass, **coverage not measured**. Rule editor: met except UI | |
 | 61-62 | Public or synthetic data only, no PHI | Met: every code in the repo is made up | |
 | 63-65 | Document sourcing and validation | Part: DATA.md; real sourcing not done | DATA.md |
-| 66-67 | Reproducible README | Part: commands listed; **no Dockerfile**, nothing run on a clean machine | README.md |
-| 68-69 | Disclose AI use | Part: AI_USE.md exists; its model name ("Sonnet 5.6") does not match this session's model (Sonnet 5.5) and was not verified | AI_USE.md |
+| 66-67 | Reproducible README | Met on a fresh clone (207 tests pass, service and sign-in run). Dockerfile written, **not built** | README.md |
+| 68-69 | Disclose AI use | Met: AI_USE.md lists confirmed models only; earlier-session model not recorded | AI_USE.md |
 | 70-71 | Responsible presentation | Nothing to show: no real payer or hospital data | |

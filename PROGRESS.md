@@ -81,3 +81,22 @@ Not changed: set B and DE-SynPUF still need real files; cases still need a revie
   (3.27 s without rules); 474 of 500 rules fired at least once; 0 disagreements with the reference engine on 12,049
   lines. Cold start with rules was not timed.
 - Still open: UI, real CMS and DE-SynPUF files, case review, coverage, Dockerfile, API authentication.
+
+## Real data, sign-in, UI, release basics (this round)
+
+**Real CMS files** (`~/precept-data`, copied and arranged under `~/precept-work`, originals untouched; only header
+rows and counts were looked at): PTP files for 2027Q1 PRA (4 parts) and OPH (4 parts) and 2026Q4 PRA (4 parts) loaded with
+0 refused rows and every count reconciled (data rows + 6 preamble lines per part = lines). 2027Q1 PRA 2,641,856 rows,
+2027Q1 OPH 1,871,935, 2026Q4 PRA 2,637,645. Not loaded: **2026Q4 OPH part f1 is missing** (3 of 4 parts, so the table would be
+silently short); a second copy of 2026Q4 PRA f1 was byte-identical and ignored. **No MUE file exists for any quarter or table.**
+`desynpuf/sample-1` is empty. `build_real_cases.py` wrote 20 PTP cases and 0 MUE cases. So the 1M benchmark, both reload proofs and
+precision/recall on real data were **not run**: the engine needs MUE tables to evaluate a quarter, and mixing made-up MUE with
+real PTP would break D-36.
+
+Cold start with 500 rules (new process, store open, snapshot load and verify, engine build, 1M lines): worst 4.01 s end to end,
+load 0.29 s (made-up data).
+
+Sign-in (D-49): `auth.py`, 12 tests. UI (`ui/`): claim explorer with trace, rule studio, simulator, releases, evidence; `test_ui.py`.
+**The UI was not driven in a browser** (none available): only served, parsed and cross-checked against the API tests.
+Coverage 93% (bench.py included, 90% gate in `.coveragerc`). Fresh clone: 207 tests pass, service starts through
+`docker-entrypoint.sh`, sign-in and the page work. Docker image not built (daemon not running).
