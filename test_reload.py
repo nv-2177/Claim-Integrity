@@ -394,7 +394,8 @@ def test_api(tmp_path, sample, engine_and_store):
     start = store.active()
     assert client.post("/releases", json={"folder": "q"}).status_code == 200
     assert client.post(f"/snapshots/{start}/activate").json() == {"active_snapshot": start}
-    assert client.post("/snapshots/rollback").status_code == 200
+    # re-activating the active snapshot adds no stack entry (finding 5), so there is nothing to roll back to
+    assert client.post("/snapshots/rollback").status_code == 409
     assert client.post("/snapshots/S-none/activate").status_code == 409
 
 

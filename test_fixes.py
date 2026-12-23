@@ -118,3 +118,45 @@ def test_non_ascii_lookalikes_are_quarantined(store, field, value, reason):
 def test_lookalike_modifier_cannot_bypass_an_edit(store):
     out = _engine(store).run(_frame([row("Z1003", "1"), row("Z1004", "1", mods="xſ", line_id="2")])).results
     assert out["quarantine"].to_list() == [None, "BAD_MODIFIER"]
+
+
+# 4. a snapshot's body must match its id; the audit chain can be keyed
+def test_tampered_snapshot_body_is_refused(store):
+    import json, sqlite3
+    sid = store.active()
+    db = sqlite3.connect(store.path)
+    body = json.loads(db.execute("SELECT body FROM snapshots").fetchone()[0])
+    body["releases"][0][3] = 99
+    db.execute("UPDATE snapshots SET body=?", (json.dumps(body, sort_keys=True),))
+    db.commit()
+    with pytest.raises(StoreError, match="does not match its id"):
+        store.load(sid)
+
+
+def test_keyed_audit_chain_cannot_be_recomputed_without_the_key(tmp_path, sample, monkeypatch):
+    import sqlite3
+    import store as S
+    monkeypatch.setenv("PRECEPT_AUDIT_KEY", "k1")
+    s = Store(tmp_path / "keyed")
+    ingest.load(sample, s, "tester")
+    assert s.verify_audit()[0]
+    db, prev = sqlite3.connect(s.path), S.GENESIS
+    for r in s.audit_log():  # an attacker without the key recomputes with plain sha256
+        actor = "mallory" if r["seq"] == 2 else r["actor"]
+        h = S._chain(prev, r["seq"], r["at"], actor, r["action"], r["detail"], key=b"")
+        db.execute("UPDATE audit SET actor=?, previous=?, hash=? WHERE seq=?", (actor, prev, h, r["seq"]))
+        prev = h
+    db.commit()
+    assert not s.verify_audit()[0]
+
+
+# 5. activating the active snapshot adds nothing to the rollback stack
+def test_activating_the_active_snapshot_twice_does_not_break_rollback(tmp_path, sample, store):
+    first = store.active()
+    target = sample / "2026Q4" / "mue_pra" / "sample.csv"
+    target.write_text(target.read_text().replace("Z4001,2,1", "Z4001,3,1"))
+    ingest.load(sample, store, "tester")
+    second = store.create_snapshot("tester")
+    store.activate(second, "tester")
+    store.activate(second, "tester")
+    assert store.rollback("tester").snapshot_id == first

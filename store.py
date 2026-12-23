@@ -6,6 +6,7 @@ compiled arrays are stored under their content hash, and old snapshots stay load
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import shutil
@@ -56,8 +57,13 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
-def _chain(previous: str, seq: int, at: str, actor: str, action: str, detail: str) -> str:
-    return hashlib.sha256(json.dumps([previous, seq, at, actor, action, detail]).encode()).hexdigest()
+def _chain(previous: str, seq: int, at: str, actor: str, action: str, detail: str,
+           key: bytes | None = None) -> str:
+    """Plain SHA-256, or HMAC-SHA256 when PRECEPT_AUDIT_KEY is set, so that someone who can
+    edit the database but does not hold the key cannot recompute a forged chain."""
+    data = json.dumps([previous, seq, at, actor, action, detail]).encode()
+    key = os.environ.get("PRECEPT_AUDIT_KEY", "").encode() if key is None else key
+    return hmac.new(key, data, "sha256").hexdigest() if key else hashlib.sha256(data).hexdigest()
 
 
 class Store:
@@ -207,6 +213,8 @@ class Store:
             found = db.execute("SELECT body FROM snapshots WHERE snapshot_id=?", (snapshot_id,)).fetchone()
         if not found:
             raise StoreError(f"unknown snapshot {snapshot_id}")
+        if "S-" + hashlib.sha256(found["body"].encode()).hexdigest()[:12] != snapshot_id:
+            raise StoreError(f"snapshot {snapshot_id} does not match its id (body was changed)")
         tables = {}
         for quarter, table, kind, release, digest in json.loads(found["body"])["releases"]:
             try:
@@ -227,6 +235,8 @@ class Store:
     def activate(self, snapshot_id: str, actor: str) -> LoadedSnapshot:
         """Verify first, then switch: a snapshot that cannot load leaves the active one."""
         loaded = self.load(snapshot_id)
+        if self.active() == snapshot_id:
+            return loaded  # already in service: nothing to push, so rollback stays meaningful
         with self._transaction() as db:
             db.execute("INSERT INTO active_stack(snapshot_id) VALUES(?)", (snapshot_id,))
             self._audit(db, actor, "snapshot_activated", {"snapshot": snapshot_id})
