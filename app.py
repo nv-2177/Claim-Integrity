@@ -7,6 +7,7 @@ Run: PRECEPT_STORE=<dir> PRECEPT_INCOMING=<dir> python -m uvicorn app:create_app
 """
 from __future__ import annotations
 
+import hmac
 import os
 import threading
 from pathlib import Path
@@ -106,6 +107,22 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
 
     ANY = ("author", "approver", "auditor")
 
+    # the claim feed: an API key from PRECEPT_API_KEY (at least 16 characters), or a signed-in
+    # user, because a browser cannot keep a key secret. No key set means the feed is closed.
+    feed_key = os.environ.get("PRECEPT_API_KEY", "")
+    app.state.root = store.root
+
+    def feed(x_api_key: str | None = Header(None), authorization: str | None = Header(None)):
+        token = authorization.split(None, 1)[1] if authorization and authorization.lower().startswith("bearer ") \
+            and len(authorization.split(None, 1)) == 2 else None
+        if people.who(token):
+            return "session"
+        if len(feed_key) < 16:
+            raise HTTPException(503, "the claim feed is closed: set PRECEPT_API_KEY to a key of at least 16 characters")
+        if not x_api_key or not hmac.compare_digest(x_api_key.encode(), feed_key.encode()):
+            raise HTTPException(401, "send the API key in the X-API-Key header", headers={"WWW-Authenticate": "ApiKey"})
+        return "key"
+
 
     @app.middleware("http")
     async def headers(request, call_next):
@@ -142,7 +159,8 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
         return {"status": "ok", "active_snapshot": live.engine.snapshot_id, "lines_received": ledger.last_sequence()}
 
     @app.post("/claims/stream")
-    def claims_stream(batch: Batch, idempotency_key: str | None = Header(None, min_length=1, max_length=128)):
+    def claims_stream(batch: Batch, idempotency_key: str | None = Header(None, min_length=1, max_length=128),
+                      _: str = Depends(feed)):
         """Decide a batch. With an Idempotency-Key header a retry returns the stored answer
         and adds nothing; without one, identical lines are separate lines (D-25)."""
         raw = [line.model_dump() for line in batch.lines]
@@ -184,7 +202,7 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
         return response
 
     @app.get("/results/{sequence_id}")
-    def result(sequence_id: int):
+    def result(sequence_id: int, _: str = Depends(feed)):
         versions = ledger.versions(sequence_id)
         if not versions:
             raise HTTPException(404, "no such line")

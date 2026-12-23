@@ -31,6 +31,7 @@ python bench.py --reload --full-speed    # no pacing, at least 20 reloads
 
 ```
 export PRECEPT_STORE=$PWD/.local/store PRECEPT_INCOMING=$PWD/.local/incoming
+export PRECEPT_API_KEY=$(python -c 'import secrets;print(secrets.token_urlsafe(24))')   # the claim feed is closed without it
 python ingest.py --sample --store $PRECEPT_STORE --activate
 PRECEPT_PASSWORD='a long password' python auth.py add alice author,approver,auditor --store $PRECEPT_STORE
 python -m uvicorn app:create_app --factory      # open http://127.0.0.1:8000/
@@ -39,12 +40,14 @@ python -m uvicorn app:create_app --factory      # open http://127.0.0.1:8000/
 Roles: **author** drafts, tests and simulates rules; **approver** approves, activates, loads releases and rolls back;
 **auditor** reads the audit log. Nobody can approve a rule they wrote. No TLS, MFA or password reset: put a TLS proxy in front.
 Set `PRECEPT_AUDIT_KEY` to sign the audit chain and certificates.
+The claim feed (`POST /claims/stream`, `GET /results/{id}`) needs the key in an `X-API-Key` header, or a signed-in user (the web page uses that, because a browser cannot keep a key secret). With no `PRECEPT_API_KEY` of at least 16 characters the feed answers 503:
+`curl -H "X-API-Key: $PRECEPT_API_KEY" -H 'content-type: application/json' -d '{"lines":[...]}' localhost:8000/claims/stream`
 
 **Docker** (built and run; healthy, non-root):
 
 ```
 docker build -t precept .
-docker run -p 8000:8000 -v precept:/data -e PRECEPT_SAMPLE=1 -e PRECEPT_ADMIN_USER=alice -e PRECEPT_PASSWORD='a long password' precept
+docker run -p 8000:8000 -v precept:/data -e PRECEPT_API_KEY='a key of 16+ characters' -e PRECEPT_SAMPLE=1 -e PRECEPT_ADMIN_USER=alice -e PRECEPT_PASSWORD='a long password' precept
 ```
 
 ## What is on the screens

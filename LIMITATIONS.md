@@ -21,7 +21,7 @@ Read this before trusting any number or screen. Everything below is true of this
 - Overlap and shadow detection compare rule conditions, not clinical meaning.
 
 **Operations and security**
-- Sign-in is a first line: scrypt-hashed passwords, 8-hour sessions, lockout after six failures. No TLS (use a proxy), no MFA, no password reset, no per-IP limit. `POST /claims/stream` is open for the claim feed.
+- Sign-in is a first line: scrypt-hashed passwords, 8-hour sessions, lockout after six failures. No TLS (use a proxy), no MFA, no password reset, no per-IP limit. The claim feed needs `PRECEPT_API_KEY` or a signed-in user; the key is one shared secret with no rotation or per-client limits.
 - The Docker image was built and run on one laptop (healthy, non-root). CI is written but has not run, because pushing was refused until this build.
 - Not load-tested beyond one process on one laptop (Apple arm, 10 cores). Memory peaks at about 1.6 GB for 1,000,000 lines.
 - The UI was driven in headless Chromium only, one scripted run; no other browser, no phone, no accessibility audit.

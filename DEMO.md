@@ -1,6 +1,6 @@
 # Five-minute demo
 
-Made-up data only. Start the service (README), sign in as a user with all three roles (the Docker admin has them), and open <http://127.0.0.1:8000/>. The **Guided demo** tab does steps 1 to 6 for you; this is what to say. Have a terminal ready for step 2.
+Made-up data only. Start the service (README; set `PRECEPT_API_KEY`: the page itself uses your sign-in, scripts use the key), sign in as a user with all three roles (the Docker admin has them), and open <http://127.0.0.1:8000/>. The **Guided demo** tab does steps 1 to 6 for you; this is what to say. Have a terminal ready for step 2.
 
 | Min | Do | Say |
 |---|---|---|

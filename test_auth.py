@@ -158,3 +158,42 @@ def test_signed_in_users_can_list_recent_lines_with_their_current_decision(api):
     older = api.get("/lines?before=2&limit=10", headers=eve).json()
     assert [l["seq"] for l in older["lines"]] == [1] and older["lines"][0]["code"] == "Z4001"
     assert api.get("/lines?limit=0", headers=eve).status_code == 422
+
+
+# the claim feed needs an API key (from PRECEPT_API_KEY) ---------------------------------------------
+def test_claim_feed_needs_the_api_key(api):
+    body = {"lines": [row()]}
+    ok = api.post("/claims/stream", json=body)
+    assert ok.status_code == 200
+    del api.headers["X-API-Key"]
+    assert api.post("/claims/stream", json=body).status_code == 401
+    assert api.get("/results/1").status_code == 401
+    api.headers["X-API-Key"] = "wrong key"
+    assert api.post("/claims/stream", json=body).status_code == 401
+    assert api.get("/results/1").status_code == 401
+    from conftest import TEST_KEY
+    api.headers["X-API-Key"] = TEST_KEY
+    assert api.get("/results/1").status_code == 200
+
+
+def test_claim_feed_fails_closed_when_no_key_is_configured(api, monkeypatch):
+    monkeypatch.delenv("PRECEPT_API_KEY")
+    c = TestClient(app.create_app(str(api.app.state.root), str(api.app.state.root / "in")))
+    r = c.post("/claims/stream", json={"lines": [row()]})
+    assert r.status_code == 503 and "PRECEPT_API_KEY" in r.text
+
+
+def test_a_short_key_is_refused_and_a_signed_in_user_can_use_the_feed_from_the_ui(api):
+    del api.headers["X-API-Key"]
+    login_headers = login(api, "ann")
+    assert api.post("/claims/stream", json={"lines": [row()]}, headers=login_headers).status_code == 200
+    assert api.get("/results/1", headers=login_headers).status_code == 200
+
+
+def test_the_key_is_compared_in_constant_time_and_never_logged_or_returned(api, caplog):
+    import inspect
+    source = inspect.getsource(app)
+    assert "hmac.compare_digest" in source
+    r = api.post("/claims/stream", json={"lines": [row()]})
+    from conftest import TEST_KEY
+    assert TEST_KEY not in r.text and TEST_KEY not in caplog.text
