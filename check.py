@@ -114,13 +114,13 @@ def score(snapshot, rows: list[dict], run) -> tuple[dict, list[str]]:
 
 def table(name: str, counts: dict) -> str:
     ratio = lambda a, b: f"{a / b:.4f}" if b else "n/a"
-    lines = [f"set {name:<3}{'edit type':<12}{'indicator/reason':<18}{'expected':>9}{'precision':>11}{'recall':>9}"]
+    lines = [f"set {name:<3}{'edit type':<14}{'indicator/reason':<18}{'expected':>9}{'precision':>11}{'recall':>9}"]
     total = [0, 0, 0]
     for (kind, bucket), (tp, fp, fn) in sorted(counts.items()):
         total = [total[0] + tp, total[1] + fp, total[2] + fn]
-        lines.append(f"{'':<7}{kind:<12}{bucket:<18}{tp + fn:>9}{ratio(tp, tp + fp):>11}{ratio(tp, tp + fn):>9}")
+        lines.append(f"{'':<7}{kind:<14}{bucket:<18}{tp + fn:>9}{ratio(tp, tp + fp):>11}{ratio(tp, tp + fn):>9}")
     tp, fp, fn = total
-    lines.append(f"{'':<7}{'all':<30}{tp + fn:>9}{ratio(tp, tp + fp):>11}{ratio(tp, tp + fn):>9}")
+    lines.append(f"{'':<7}{'all':<32}{tp + fn:>9}{ratio(tp, tp + fp):>11}{ratio(tp, tp + fn):>9}")
     return "\n".join(lines)
 
 

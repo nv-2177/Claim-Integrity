@@ -27,6 +27,13 @@ CREATE TABLE IF NOT EXISTS releases(
   PRIMARY KEY(quarter, table_type, kind, release));
 CREATE TABLE IF NOT EXISTS snapshots(snapshot_id TEXT PRIMARY KEY, body TEXT, created_at TEXT);
 CREATE TABLE IF NOT EXISTS active_stack(position INTEGER PRIMARY KEY, snapshot_id TEXT);
+CREATE TABLE IF NOT EXISTS rule_versions(
+  rule_id TEXT, version INTEGER, body TEXT, body_hash TEXT, state TEXT, author TEXT, approver TEXT,
+  created_at TEXT, tested_hash TEXT, simulated_hash TEXT, was_active INTEGER DEFAULT 0,
+  PRIMARY KEY(rule_id, version));
+CREATE TABLE IF NOT EXISTS rule_events(
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, rule_id TEXT, version INTEGER, at TEXT, actor TEXT,
+  event TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS settings(name TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS audit(
   seq INTEGER PRIMARY KEY, at TEXT, actor TEXT, action TEXT, detail TEXT,
@@ -44,6 +51,7 @@ class LoadedSnapshot:
     # (quarter, table, kind) -> {"release": int, "columns": {name: read-only array}}
     tables: dict[tuple[str, str, str], dict]
     synthetic: bool = False  # made-up sample tables: D-12 treats any Y code as E/M only then
+    rules: tuple = ()        # LoadedRule entries: custom rules bound to this snapshot
 
 
 def content_hash(quarter: str, table: str, kind: str, columns: dict[str, np.ndarray]) -> str:
@@ -188,8 +196,9 @@ class Store:
     # snapshots -----------------------------------------------------------
 
     def create_snapshot(self, actor: str, pins: dict[tuple[str, str, str], int] | None = None,
-                        rules: list[tuple[str, int]] | None = None) -> str:
-        """Freeze one release per (quarter, table, kind): the latest, unless pinned."""
+                        rules: list[tuple] | None = None) -> str:
+        """Freeze one release per (quarter, table, kind): the latest, unless pinned. Custom
+        rules are (rule_id, version[, mode]); None keeps the rules of the active snapshot."""
         available = {(r["quarter"], r["table_type"], r["kind"], r["release"]): r["content_hash"]
                      for r in self.releases()}
         chosen: dict[tuple, int] = {}
@@ -202,9 +211,39 @@ class Store:
             chosen[key] = release
         if not chosen:
             raise StoreError("no releases loaded")
-        body = json.dumps({
-            "releases": [[*k, r, available[(*k, r)]] for k, r in sorted(chosen.items())],
-            "rules": sorted([list(r) for r in rules or []])}, sort_keys=True)
+        return self._freeze(actor, [[*k, r, available[(*k, r)]] for k, r in sorted(chosen.items())],
+                            self.active_rule_refs() if rules is None else rules)
+
+    def derive_snapshot(self, base: str, rules: list[tuple], actor: str) -> str:
+        """The same CMS releases as `base` with a different set of custom rules."""
+        with self._transaction() as db:
+            found = db.execute("SELECT body FROM snapshots WHERE snapshot_id=?", (base,)).fetchone()
+        if not found:
+            raise StoreError(f"unknown snapshot {base}")
+        return self._freeze(actor, json.loads(found["body"])["releases"], rules)
+
+    def active_rule_refs(self) -> list[tuple]:
+        """(rule_id, version, mode) of the rules bound to the active snapshot."""
+        active = self.active()
+        if active is None:
+            return []
+        with self._transaction() as db:
+            body = db.execute("SELECT body FROM snapshots WHERE snapshot_id=?", (active,)).fetchone()
+        return [(r[0], r[1], r[2]) for r in json.loads(body["body"]).get("rules", [])]
+
+    def _freeze(self, actor: str, releases: list, rules: list[tuple]) -> str:
+        entries = []
+        with self._transaction() as db:
+            for item in rules:
+                rule_id, version, mode = (*item, "active")[:3]
+                row = db.execute("SELECT body_hash FROM rule_versions WHERE rule_id=? AND version=?",
+                                 (rule_id, version)).fetchone()
+                if row is None:
+                    raise StoreError(f"no rule {rule_id} version {version}")
+                if mode not in ("active", "shadow"):
+                    raise StoreError(f"bad rule mode {mode!r}")
+                entries.append([rule_id, version, mode, row["body_hash"]])
+        body = json.dumps({"releases": releases, "rules": sorted(entries)}, sort_keys=True)
         snapshot_id = "S-" + hashlib.sha256(body.encode()).hexdigest()[:12]
         with self._transaction() as db:
             if db.execute("INSERT OR IGNORE INTO snapshots VALUES(?,?,?)",
@@ -234,14 +273,29 @@ class Store:
         if "S-" + hashlib.sha256(found["body"].encode()).hexdigest()[:12] != snapshot_id:
             raise StoreError(f"snapshot {snapshot_id} does not match its id (body was changed)")
         tables = {}
-        for quarter, table, kind, release, digest in json.loads(found["body"])["releases"]:
+        parsed = json.loads(found["body"])
+        loaded_rules = self._load_rules(parsed.get("rules", []))
+        for quarter, table, kind, release, digest in parsed["releases"]:
             try:
                 names = self._meta(self.compiled / digest)[3]
                 columns = self._read_arrays(digest, quarter, table, kind, names)
             except (OSError, ValueError, KeyError) as error:
                 raise StoreError(f"compiled table {quarter} {table} {kind} is unreadable") from error
             tables[(quarter, table, kind)] = {"release": release, "hash": digest, "columns": columns}
-        return LoadedSnapshot(snapshot_id, tables, bool(self.is_synthetic()))
+        return LoadedSnapshot(snapshot_id, tables, bool(self.is_synthetic()), loaded_rules)
+
+    def _load_rules(self, entries: list) -> tuple:
+        from rules import rule_from_json
+        from schemas import LoadedRule
+        out = []
+        with self._transaction() as db:
+            for rule_id, version, mode, digest in entries:
+                row = db.execute("SELECT body, body_hash FROM rule_versions WHERE rule_id=? AND version=?",
+                                 (rule_id, version)).fetchone()
+                if row is None or row["body_hash"] != digest or hashlib.sha256(row["body"].encode()).hexdigest() != digest:
+                    raise StoreError(f"rule {rule_id} version {version} is missing or was changed")
+                out.append(LoadedRule(rule_from_json(row["body"], version), mode))
+        return tuple(out)
 
     # activation ----------------------------------------------------------
 

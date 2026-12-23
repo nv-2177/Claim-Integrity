@@ -11,6 +11,7 @@ from datetime import date
 
 import numpy as np
 
+from rules import matches
 from schemas import ClaimLine, Disposition, EditHit, EditType, NotEvaluable, Quarantine, Result, TableType
 
 ANATOMIC = {"E1", "E2", "E3", "E4", "FA", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9",
@@ -42,9 +43,10 @@ def _date(text: str) -> date | None:
 class Tables:
     """The snapshot's arrays turned back into plain dictionaries."""
 
-    def __init__(self, snapshot):
+    def __init__(self, snapshot, rules=None):
         self.ptp, self.mue = {}, {}
         self.synthetic = snapshot.synthetic
+        self.rules = list(snapshot.rules if rules is None else rules)
         for (quarter, table, kind), entry in snapshot.tables.items():
             c, release = entry["columns"], entry["release"]
             if kind == "mue":
@@ -86,12 +88,13 @@ def validate(line: ClaimLine, tables: Tables):
     quarter = f"{day.year}Q{(day.month - 1) // 3 + 1}"
     if not tables.has(quarter, TABLE_OF[source]):
         return NotEvaluable.NO_QUARTER, None
+    everything = set(modifiers)  # custom rules see every valid modifier
     modifiers &= LISTED
     if not _is_em(code, tables.synthetic):
         keep = {"25", "27"} if code == "G0463" and TABLE_OF[source] == "OPH" else set()  # D-12 addendum
         modifiers -= EM_ONLY - keep  # D-12
     return None, dict(seq=line.sequence_id, source=source, table=TABLE_OF[source], code=code,
-                      mods=modifiers, units=int(float(text["units"])), quarter=quarter,
+                      provider=text["provider"], all_mods=everything, mods=modifiers, units=int(float(text["units"])), quarter=quarter,
                       day=day.year * 10000 + day.month * 100 + day.day,
                       group=(source, text["beneficiary"], text["provider"], day))
 
@@ -167,17 +170,29 @@ def judge_group(lines: list[dict], tables: Tables) -> dict[int, tuple]:
         if not skip and state is None and seq not in hit:  # D-29
             edits[seq].add(EditHit(EditType.PTP_CYCLE, rule, quarter, release))
 
+    # custom rules come last: they add edits, never change the CMS ones or CMS eligibility (D-42)
+    for line in lines:
+        view = dict(source=line["source"], provider=line["provider"], code=line["code"],
+                    mods=line["all_mods"], units=line["units"], day=line["day"])
+        for loaded in tables.rules:
+            if matches(loaded.rule, view):
+                kind = {("active", "DENY"): EditType.CUSTOM, ("active", "REVIEW"): EditType.CUSTOM_REVIEW,
+                        ("shadow", "DENY"): EditType.SHADOW_DENY, ("shadow", "REVIEW"): EditType.SHADOW_REVIEW
+                        }[loaded.mode, loaded.rule.action]
+                edits[line["seq"]].add(EditHit(kind, f"RULE-{loaded.rule.rule_id}", quarter, 0,
+                                               rule_version=loaded.rule.version))
     out = {}
     for line in lines:
         kinds = {e.edit_type for e in edits[line["seq"]]}
-        disposition = (Disposition.DENY if kinds & {EditType.PTP, EditType.MUE}
-                       else Disposition.NOT_EVALUABLE if EditType.PTP_CYCLE in kinds else Disposition.PAY)
+        disposition = (Disposition.DENY if kinds & {EditType.PTP, EditType.MUE, EditType.CUSTOM}
+                       else Disposition.NOT_EVALUABLE if kinds & {EditType.PTP_CYCLE, EditType.CUSTOM_REVIEW}
+                       else Disposition.PAY)
         out[line["seq"]] = (disposition, edits[line["seq"]])
     return out
 
 
-def evaluate(snapshot, lines: list[ClaimLine]) -> list[Result]:
-    tables = Tables(snapshot)
+def evaluate(snapshot, lines: list[ClaimLine], rules=None) -> list[Result]:
+    tables = Tables(snapshot, rules)
     results, groups = {}, defaultdict(list)
     for line in lines:
         reason, clean = validate(line, tables)
@@ -190,7 +205,9 @@ def evaluate(snapshot, lines: list[ClaimLine]) -> list[Result]:
     for group in groups.values():
         for seq, (disposition, edits) in judge_group(group, tables).items():
             ordered = tuple(sorted(edits, key=lambda e: (e.edit_type.value, e.rule_id)))
-            looped = disposition == Disposition.NOT_EVALUABLE
-            results[seq] = Result(seq, disposition, ordered, snapshot.snapshot_id,
-                                  NotEvaluable.EDIT_LOOP if looped else None)
+            reason = None
+            if disposition == Disposition.NOT_EVALUABLE:
+                looped = any(e.edit_type == EditType.PTP_CYCLE for e in ordered)
+                reason = NotEvaluable.EDIT_LOOP if looped else NotEvaluable.CUSTOM_REVIEW
+            results[seq] = Result(seq, disposition, ordered, snapshot.snapshot_id, reason)
     return [results[line.sequence_id] for line in lines]

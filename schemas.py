@@ -32,7 +32,10 @@ class EditType(str, Enum):
     PTP_BYPASS = "BYPASS"
     PTP_CYCLE = "CYCLE"
     MUE = "MUE"
-    CUSTOM = "CUSTOM"
+    CUSTOM = "CUSTOM"                  # a custom rule with action DENY fired
+    CUSTOM_REVIEW = "CUSTOM_REVIEW"    # a custom rule with action REVIEW fired
+    SHADOW_DENY = "SHADOW_DENY"        # shadow mode: reported, never changes the outcome
+    SHADOW_REVIEW = "SHADOW_REVIEW"
 
 
 class Quarantine(str, Enum):
@@ -46,9 +49,10 @@ class Quarantine(str, Enum):
 
 
 class NotEvaluable(str, Enum):
-    """Why a valid line cannot be decided (DATA.md D-20, D-29)."""
+    """Why a valid line cannot be decided or needs a person (DATA.md D-20, D-29, D-44)."""
     NO_QUARTER = "NO_QUARTER"
     EDIT_LOOP = "EDIT_LOOP"
+    CUSTOM_REVIEW = "CUSTOM_REVIEW"
 
 
 class RuleState(str, Enum):
@@ -123,22 +127,32 @@ class Result:
 
 @dataclass(frozen=True)
 class Rule:
-    """A custom rule. Data only: never executable code."""
+    """A custom rule's body: data only, never executable code, never edited once saved.
+    Lifecycle (state, author, approver) lives beside it, not in it. `codes` hold exact
+    codes or ranges like "99202-99499"; empty tuples mean "any"."""
     rule_id: str
     version: int
-    state: RuleState
-    author: str
-    approver: str | None
-    sources: tuple[Source, ...]
-    providers: tuple[str, ...]
-    codes: tuple[str, ...]
-    modifiers_any: tuple[str, ...]
-    min_units: int | None
-    action: Disposition
-    effective_from: date
-    effective_to: date | None
-    priority: int
-    citation: str
+    sources: tuple[str, ...] = ()
+    providers: tuple[str, ...] = ()
+    codes: tuple[str, ...] = ()
+    modifiers_any: tuple[str, ...] = ()   # fires only if the line has at least one of these
+    modifiers_none: tuple[str, ...] = ()  # fires only if the line has none of these
+    min_units: int | None = None
+    max_units: int | None = None
+    effective_from: str | None = None     # date of service, YYYY-MM-DD, inclusive
+    effective_to: str | None = None
+    action: str = "REVIEW"                # DENY or REVIEW: custom rules can only add scrutiny
+    message: str = ""
+    citation: str = ""
+    priority: int = 100
+    drafted_from: str = ""
+
+
+@dataclass(frozen=True)
+class LoadedRule:
+    """A rule as it sits in a snapshot: mode is "active" or "shadow" (reported, no effect)."""
+    rule: Rule
+    mode: str = "active"
 
 
 @dataclass(frozen=True)

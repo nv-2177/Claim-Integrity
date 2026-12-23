@@ -364,7 +364,10 @@ def test_disagreeing_sample_cases_block_the_swap(tmp_path, engine_and_store, mon
     _, store = engine_and_store
     live = stream.Live(store)
     before = live.engine.snapshot_id
-    other = store.create_snapshot("tester", pins={("2026Q4", "PRA", "mue"): 1}, rules=[("R", 1)])
+    import rulebook  # the snapshot needs a real saved rule version to refer to
+    rulebook.RuleBook(store, None, None).create(
+        {"rule_id": "R-TEST", "codes": ["Z9001"], "action": "REVIEW", "citation": "test"}, "tester")
+    other = store.create_snapshot("tester", pins={("2026Q4", "PRA", "mue"): 1}, rules=[("R-TEST", 1)])
     monkeypatch.setattr(Engine, "_solve", staticmethod(lambda n, k, l, over: np.zeros(n, np.int8)))
     with pytest.raises(stream.ReloadError, match="disagree"):
         live.switch(other, "tester")

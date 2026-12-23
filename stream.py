@@ -50,9 +50,10 @@ def partition(frame: pl.DataFrame, batches: int) -> list[pl.DataFrame]:
 
 
 def _signature(results: pl.DataFrame, edits: pl.DataFrame) -> pl.DataFrame:
-    fired = (edits.sort("kind", "rule_id", "quarter", "release")
+    fired = (edits.sort("kind", "rule_id", "quarter", "release", "rule_version")
              .group_by("sequence_id", maintain_order=True)
-             .agg(edits=pl.concat_str(["kind", "rule_id", "quarter", "release"], separator="|").str.join(";")))
+             .agg(edits=pl.concat_str(["kind", "rule_id", "quarter", "release", pl.col("rule_version").cast(pl.String).fill_null("")],
+                                      separator="|").str.join(";")))
     return (results.join(fired, on="sequence_id", how="left")
             .select("sequence_id", "disposition", pl.col("edits").fill_null("")))
 
@@ -240,7 +241,7 @@ def subset(snapshot, lines: pl.DataFrame) -> LoadedSnapshot:
         keep = (np.isin(c["code"], wanted) if "code" in c else
                 np.isin(c["key"] // ingest.CODE_BASE, wanted) & np.isin(c["key"] % ingest.CODE_BASE, wanted))
         tables[key] = {"release": entry["release"], "columns": {n: a[keep] for n, a in c.items()}}
-    return LoadedSnapshot(snapshot.snapshot_id, tables, snapshot.synthetic)
+    return LoadedSnapshot(snapshot.snapshot_id, tables, snapshot.synthetic, snapshot.rules)
 
 
 def canary(snapshot, engine: Engine, rows: int = 20) -> int:
@@ -284,7 +285,8 @@ class Live:
         active = store.active()
         if active is None:
             raise StoreError("no active snapshot")
-        self.engine = Engine(store.load(active), self._cache)
+        self.snapshot = store.load(active)
+        self.engine = Engine(self.snapshot, self._cache)
         self._previous = self.engine
 
     def _build(self, snapshot) -> Engine:
@@ -304,6 +306,7 @@ class Live:
             canary(snapshot, engine)
             self.store.activate(snapshot_id, actor)
             self._swap(engine)
+            self.snapshot = snapshot
         return snapshot_id
 
     def reload(self, folder: Path, actor: str = "reload") -> str:
@@ -322,6 +325,7 @@ class Live:
             engine = (self._previous if self._previous.snapshot_id == previous.snapshot_id
                       else self._build(previous))
             self._swap(engine)
+            self.snapshot = previous
         return previous.snapshot_id
 
 

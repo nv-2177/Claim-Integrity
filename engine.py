@@ -10,6 +10,8 @@ from dataclasses import dataclass
 import numpy as np
 import polars as pl
 
+from engine_rules import CompiledRules
+
 COLUMNS = ("claim_id", "line_id", "beneficiary", "provider", "dos", "source", "code",
            "modifiers", "units")
 SOURCES = ("practitioner", "outpatient", "dme")
@@ -59,8 +61,9 @@ class _Pairs:
 
 
 class Engine:
-    def __init__(self, snapshot, cache: dict | None = None):
-        """cache, keyed by the arrays' identity, lets a reload reuse unchanged indexes."""
+    def __init__(self, snapshot, cache: dict | None = None, rules: list | None = None):
+        """cache, keyed by the arrays' identity, lets a reload reuse unchanged indexes.
+        rules (LoadedRule items) replaces the snapshot's custom rules, for tests and simulation."""
         self.snapshot_id = snapshot.snapshot_id
         self.synthetic = snapshot.synthetic
         self.ptp, self.mue, releases = {}, {}, []
@@ -79,6 +82,19 @@ class Engine:
                 self.ptp[qid, t] = cache[mark]
         self.release = {(q, t, kind): (r, name) for q, t, kind, r, name in releases}
         self.available = [q * 10 + t for (q, t) in self.mue if t == 2 or (q, t) in self.ptp]
+        self._set_rules(list(snapshot.rules) if rules is None else list(rules))
+
+    def _set_rules(self, rules: list) -> None:
+        self.rules = rules
+        self.compiled = CompiledRules(rules)
+        self.rule_text = {(f"RULE-{r.rule.rule_id}", r.rule.version): r.rule for r in rules}
+
+    def with_rules(self, rules: list) -> "Engine":
+        """The same tables with a different set of custom rules (shares every table array)."""
+        import copy
+        other = copy.copy(self)
+        other._set_rules(list(rules))
+        return other
 
     # validation ----------------------------------------------------------
 
@@ -266,10 +282,11 @@ class Engine:
             hit = np.zeros(n, bool)
             hit[l[~skip & (state[k] == 1)]] = True
             edits += [self._mue_rows(a, np.flatnonzero(over), mai),
-                      self._ptp_rows(a, k, l, skip, state, hit)]
+                      self._ptp_rows(a, k, l, skip, state, hit), self.compiled.rows(good, a)]
         fired = pl.concat([e for e in edits if e.height] or [_EMPTY]).sort("sequence_id", "kind", "rule_id")
         flags = fired.group_by("sequence_id").agg(
-            deny=pl.col("kind").is_in(["PTP", "MUE"]).any(), loop=(pl.col("kind") == "CYCLE").any())
+            deny=pl.col("kind").is_in(["PTP", "MUE", "CUSTOM"]).any(), loop=(pl.col("kind") == "CYCLE").any(),
+            review=(pl.col("kind") == "CUSTOM_REVIEW").any())
         no_quarter = pl.col("quarantine") == "NO_QUARTER"
         results = (prepared.select("sequence_id", "quarantine")
                    .join(flags, on="sequence_id", how="left", maintain_order="left")
@@ -277,12 +294,14 @@ class Engine:
                    .select("sequence_id", pl.col("no_mue").fill_null(False),
                            reason=pl.when(pl.col("quarantine").is_not_null()).then(pl.col("quarantine"))
                            .when(~pl.col("deny").fill_null(False) & pl.col("loop").fill_null(False))
-                           .then(pl.lit("EDIT_LOOP")),
+                           .then(pl.lit("EDIT_LOOP"))
+                           .when(~pl.col("deny").fill_null(False) & pl.col("review").fill_null(False))
+                           .then(pl.lit("CUSTOM_REVIEW")),
                            disposition=(
                        pl.when(no_quarter).then(pl.lit("NOT_EVALUABLE"))
                        .when(pl.col("quarantine").is_not_null()).then(pl.lit("QUARANTINED"))
                        .when(pl.col("deny")).then(pl.lit("DENY"))
-                       .when(pl.col("loop")).then(pl.lit("NOT_EVALUABLE")).otherwise(pl.lit("PAY")))))
+                       .when(pl.col("loop") | pl.col("review")).then(pl.lit("NOT_EVALUABLE")).otherwise(pl.lit("PAY")))))
         return Outcome(results, fired, self.snapshot_id)
 
     def _meta(self, a: dict, rows: np.ndarray, kind: str) -> pl.DataFrame:
@@ -303,7 +322,7 @@ class Engine:
             reviewable=pl.Series(mai[rows] != 2, dtype=pl.Boolean),
         ).select("sequence_id", kind=pl.lit("MUE"), rule_id=pl.concat_str([pl.lit("MUE"), name, "code"], separator="-"),
                  quarter="quarter", release="release", other_sequence_id=pl.lit(None, pl.Int64),
-                 reviewable="reviewable")
+                 reviewable="reviewable", rule_version=pl.lit(None, pl.Int32))
 
     def _ptp_rows(self, a, k, l, skip, state, hit) -> pl.DataFrame:
         deny = ~skip & (state[k] == 1)
@@ -327,12 +346,12 @@ class Engine:
         denied = rows.filter(pl.col("kind") == "PTP").select("sequence_id", "rule_id", kind=pl.lit("BYPASS"))
         rows = rows.join(denied, on=["sequence_id", "rule_id", "kind"], how="anti")
         return rows.select("sequence_id", "kind", "rule_id", "quarter", "release", "other_sequence_id",
-                           reviewable=pl.lit(False))
+                           reviewable=pl.lit(False), rule_version=pl.lit(None, pl.Int32))
 
 
 _EMPTY = pl.DataFrame(schema={
     "sequence_id": pl.Int64, "kind": pl.String, "rule_id": pl.String, "quarter": pl.String,
-    "release": pl.Int32, "other_sequence_id": pl.Int64, "reviewable": pl.Boolean})
+    "release": pl.Int32, "other_sequence_id": pl.Int64, "reviewable": pl.Boolean, "rule_version": pl.Int32})
 
 REASONS = {
     "MISSING_FIELD": "a required field is empty", "BAD_SOURCE": "the claim source is not recognised",
@@ -340,12 +359,20 @@ REASONS = {
     "BAD_UNITS": "units are not a whole number from 1 to 99999",
     "BAD_DATE": "the date of service is not a real date",
     "NO_QUARTER": "no table is held for this date of service and claim source, so the line cannot be evaluated",
+    "CUSTOM_REVIEW": "a custom rule asks for this line to be reviewed by a person",
     "EDIT_LOOP": "the edits among these lines form a loop (D-29), so the line cannot be evaluated; review by hand",
 }
 
 
-def explain(edit: dict) -> str:
-    """Plain-language sentence for one edit row."""
+def explain(edit: dict, rules: dict | None = None) -> str:
+    """Plain-language sentence for one edit row. `rules` maps (rule_id, version) to the Rule."""
+    if edit["kind"] in ("CUSTOM", "CUSTOM_REVIEW", "SHADOW_DENY", "SHADOW_REVIEW"):
+        rule = (rules or {}).get((edit["rule_id"], edit["rule_version"]))
+        what = {"CUSTOM": "denies this line", "CUSTOM_REVIEW": "sends this line for review",
+                "SHADOW_DENY": "would deny this line (shadow mode: no effect)",
+                "SHADOW_REVIEW": "would send this line for review (shadow mode: no effect)"}[edit["kind"]]
+        text = f"Custom rule {edit['rule_id'][5:]} version {edit['rule_version']} {what}"
+        return text + (f": {rule.message or rule.citation}" if rule else ".")
     version = f"{edit['quarter']} release {edit['release']}"
     parts = edit["rule_id"].split("-")
     if edit["kind"] == "MUE":
