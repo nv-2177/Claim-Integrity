@@ -224,6 +224,9 @@ const tryLine = (dos, units) => ({ claim_id: "day", line_id: dos, beneficiary: `
 const dayCode = () => $("dayCode").value.trim().toUpperCase(), codeReady = () => /^[A-Z\d]\d{3}[A-Z\d]$/.test(dayCode());
 const SAMPLE_CODES = ["Z4001", "Z4002", "Z4003", "Z4004", "Z4005", "Z4006", "Z4007"];   // the made-up practitioner limits
 $("dayCodes").append(...SAMPLE_CODES.map((c) => el("option", { value: c })));
+let waitingQuarters = [];                                  // [{folder, quarters}] in the incoming area
+const askWaiting = async () => (await act(() => call("GET", "/incoming")))?.folders || [];
+const folderWith = (q) => waitingQuarters.find((f) => f.quarters.includes(q));
 let drawTurn = 0, dayTimer = null, dayTurn = 0, dayList = [];
 async function loadDay() {
   const r = await act(() => call("GET", "/releases"));
@@ -231,7 +234,9 @@ async function loadDay() {
   if (!r.synthetic) clear($("dayCodes"));                  // real tables: start from the code of the latest line, or let one be typed
   if (!$("dayCode").value) $("dayCode").value = r.synthetic ? "Z4005" : ((await act(() => call("GET", "/lines?limit=1")))?.lines[0]?.code || "");
   const held = [...new Set(r.held.map((x) => x.quarter))].sort();
-  dayList = [...held.map((q) => ({ q, held: true })), { q: nextQuarter(held[held.length - 1]), held: false }];
+  waitingQuarters = await askWaiting();
+  dayList = [];                                            // every quarter from the first held to one past the last, gaps included
+  for (let q = held[0]; q <= nextQuarter(held[held.length - 1]); q = nextQuarter(q)) dayList.push({ q, held: held.includes(q) });
   const first = quarterStart(held[0]), last = quarterStart(nextQuarter(dayList[dayList.length - 1].q)) - DAY, pick = $("dayPick");
   const fresh = pick.dataset.start !== iso(first) || pick.max !== String((last - first) / DAY);
   pick.max = (last - first) / DAY; pick.dataset.start = iso(first);
@@ -250,7 +255,7 @@ async function drawQuarters() {
     const block = had.get(x.q) || el("div", { class: "quarter", "data-q": x.q }, ...ups.map(() => el("i", {})), el("b", {}, x.q), el("span", {}));
     block.classList.toggle("empty", !x.held); block.dataset.code = code; block.dataset.pays = pays < 0 ? ROWS : pays;
     ups.forEach((u) => { block.children[ROWS - u].className = "cell " + says[u - 1] + (says[u - 1] === "DENY" && says[u - 2] !== "DENY" ? " edge" : ""); });    // top row first; an older block changes colour in place
-    block.lastChild.textContent = !x.held ? "not loaded yet" : pays < 0 ? `${ROWS} and more pay` : pays ? `up to ${pays} pay` : "none pays";
+    block.lastChild.textContent = !x.held ? (folderWith(x.q) ? "not loaded yet" : "no table yet") : pays < 0 ? `${ROWS} and more pay` : pays ? `up to ${pays} pay` : "none pays";
     block.style.flexGrow = (quarterStart(nextQuarter(x.q)) - quarterStart(x.q)) / DAY;
     return block;
   }));
@@ -262,10 +267,11 @@ async function drawQuarters() {
   clear($("dayUnitsAxis")).append(...ups.map((u) => el("span", {}, ROWS + 1 - u === ROWS ? `${ROWS} units` : ROWS + 1 - u)));
   markQuarter();
 }
+const quarterOf = (d) => `${d.slice(0, 4)}Q${Math.ceil(Number(d.slice(5, 7)) / 3)}`;
 const pickedDay = () => iso(Date.parse($("dayPick").dataset.start) + $("dayPick").value * DAY);
 const claimAt = () => ($("dayPick").value * 1 + .5) / ($("dayPick").max * 1 + 1);
 function markQuarter() {
-  const d = pickedDay(), q = `${d.slice(0, 4)}Q${Math.ceil(Number(d.slice(5, 7)) / 3)}`;
+  const q = quarterOf(pickedDay());
   document.querySelectorAll("#dayQuarters .quarter").forEach((b) => b.classList.toggle("on", b.dataset.q === q));
   const units = Math.min(ROWS, Math.max(1, $("dayUnits").value || 1)), slip = $("dayClaim"), at = claimAt();
   slip.textContent = `${$("dayUnits").value} \u00d7 ${dayCode()}`;
@@ -282,10 +288,15 @@ function dayChanged() {
   dayTimer = setTimeout(async () => {
     const turn = ++dayTurn, units = $("dayUnits").value, r = await act(() => call("POST", "/challenge", { lines: [tryLine(d, units)] }));
     if (!r || turn !== dayTurn) return;
-    const { fast, agree } = r.rows[0], e = fast.edits[0], out = clear($("dayResult"));
-    out.append(outcome(fast.disposition), el("div", {}, e ? el("span", {}, el("code", {}, e.rule_id), `, ${version(e)}`) : fast.reason_code === "NO_QUARTER" ? "No table is held for this date yet." : "No edit fires on this line."),
+    const { fast, agree } = r.rows[0], e = fast.edits[0], out = clear($("dayResult")), q = quarterOf(d), folder = folderWith(q);
+    if (fast.reason_code === "NO_QUARTER" && agree) {     // say it in words: the engine's own name is NOT_EVALUABLE
+      out.append(el("span", { class: "outcome NOT_EVALUABLE" }, "NO TABLE"), el("div", {}, `${q} is not loaded, so there is no decision; no other quarter is used instead.`),
+        folder ? el("button", { onclick: () => { chosenFolder = folder.folder; show("releases"); } }, `Load ${q} while claims run`) : el("div", { class: "note" }, `No ${q} table is waiting to be loaded.`));
+      out.dataset.key = `${d} ${units}`;
+      return;
+    }
+    out.append(outcome(fast.disposition), el("div", {}, e ? el("span", {}, el("code", {}, e.rule_id), `, ${version(e)}`) : "No edit fires on this line."),
       el("div", { class: agree ? "note" : "bad" }, agree ? "Both engines agree" : "The two engines DISAGREE"));
-    if (fast.reason_code === "NO_QUARTER") out.append(el("button", { onclick: () => show("releases") }, "Load this quarter while claims run"));
     out.dataset.key = `${d} ${units}`;
   }, 80);
 }
@@ -631,7 +642,7 @@ async function loadReleases() {
 }
 const TABLES = [["ptp", "PRA", "PTP pairs, practitioner"], ["ptp", "OPH", "PTP pairs, outpatient"],
   ["mue", "PRA", "Unit limits, practitioner"], ["mue", "OPH", "Unit limits, outpatient"], ["mue", "DME", "Unit limits, DME"]];
-let heldQuarters = [];
+let heldQuarters = [], chosenFolder = null;                // chosenFolder: the one asked for on the overview
 async function drawBoard(r) {
   heldQuarters = [...new Set(r.held.map((x) => x.quarter))].sort();
   clear($("quarterBoard").tHead).append(el("tr", {}, el("th", {}, "Table"), ...heldQuarters.map((q) => el("th", {}, q))));
@@ -640,12 +651,12 @@ async function drawBoard(r) {
     const x = r.held.find((h) => h.quarter === q && h.kind === kind && h.table_type === table);
     return x ? el("td", {}, `release ${x.release}`, el("div", { class: "note" }, x.rows.toLocaleString("en-US") + " rows")) : el("td", { class: "warn" }, "not held");
   })));
-  const waiting = await act(() => call("GET", "/incoming"));
-  const sel = clear($("incoming"));
-  for (const f of waiting ? waiting.folders : []) sel.append(el("option", { value: f.folder, "data-quarters": f.quarters.join(",") }, `${f.folder} (${f.quarters.join(", ")})`));
+  const all = await askWaiting(), sel = clear($("incoming")), first = (f) => f.quarters.find((q) => !heldQuarters.includes(q));
+  for (const f of all.filter(first).sort((a, b) => first(a) < first(b) ? -1 : 1)) sel.append(el("option", { value: f.folder, "data-quarters": f.quarters.join(",") }, f.folder === f.quarters.join() ? f.folder : `${f.folder} (${f.quarters.join(", ")})`));
+  if ([...sel.options].some((o) => o.value === chosenFolder)) sel.value = chosenFolder;
   if (!$("liveOut").firstChild || $("liveOut").firstChild.className === "idle") clear($("liveOut")).append(el("div", { class: "idle" }, trays(heldQuarters, [])));
   const why = !r.synthetic ? "This runs on the made-up tables only." : !can("approver") ? "Loading a quarter needs the approver role."
-    : !sel.options.length ? "No folder is waiting in the server's incoming area." : "";
+    : sel.options.length ? "" : all.length ? "Every waiting quarter is in service. Roll back below to see one load again." : "No folder is waiting in the server's incoming area.";
   $("liveNote").textContent = why; $("liveRun").disabled = Boolean(why);
 }
 // one row per quarter, one column per batch, split by what the engine answered
@@ -655,7 +666,6 @@ const trays = (quarters, batches) => el("div", {}, ...quarters.map((q) => el("di
 const midQuarter = (q) => `${q.slice(0, 4)}-${String(3 * Number(q[5]) - 1).padStart(2, "0")}-15`;
 $("liveRun").addEventListener("click", async () => {
   const pick = $("incoming").selectedOptions[0], fresh = pick.dataset.quarters.split(",").find((q) => !heldQuarters.includes(q));
-  if (!fresh) return say("That quarter is already in service. Roll back to the previous snapshot to see it load again.", "error");
   const lastHeld = heldQuarters[heldQuarters.length - 1], quarters = [...heldQuarters, fresh], run = "live" + Date.now() % 1e8;
   const n = { sent: 0, answered: 0, during: 0, slowest: 0 }, ids = new Set(), tally = {}, times = [];
   let phase = "before", batch = 0;

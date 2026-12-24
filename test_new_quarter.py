@@ -128,3 +128,14 @@ def test_only_made_up_folders_in_dot_local_may_be_inside_the_clone(tmp_path, mon
         with pytest.raises(SystemExit):
             ingest.main([str(folder), "--store", str(tmp_path / target)])
         assert "outside the repository" in capsys.readouterr().err
+
+
+def test_each_made_up_quarter_brings_a_visible_change(tmp_path):
+    """Three quarters can be loaded one after another, each with another practitioner limit to see."""
+    limits = {}
+    for quarter in ("2027Q2", "2027Q3", "2027Q4"):
+        ingest.export_next_quarter(HERE, tmp_path / quarter, quarter)
+        assert {q for q, *_ in ingest.release_folders(tmp_path / quarter)} == {quarter} and (tmp_path / quarter / "SYNTHETIC").exists()
+        rows = (tmp_path / quarter / quarter / "mue_pra" / "sample.csv").read_text().splitlines()
+        limits[quarter] = {r.split(",")[0]: r.split(",")[1] for r in rows if r.startswith("Z400")}
+    assert [limits[q]["Z4001"] for q in limits] == ["3", "3", "3"] and [limits[q]["Z4005"] for q in limits] == ["4", "2", "5"]

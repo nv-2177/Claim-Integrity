@@ -64,7 +64,7 @@ The 60-second target is met on files and, on both of these machines, by one clie
 export PRECEPT_STORE=$PWD/.local/store PRECEPT_INCOMING=$PWD/.local/incoming
 export PRECEPT_API_KEY=$(python -c 'import secrets;print(secrets.token_urlsafe(24))')   # the claim feed is closed without it
 python ingest.py --sample --store $PRECEPT_STORE --activate
-python ingest.py --next-quarter $PRECEPT_INCOMING/2027Q2      # a made-up quarter to load from the page
+python ingest.py --next-quarter $PRECEPT_INCOMING/2027Q2      # a made-up quarter to load from the page; also 2027Q3, 2027Q4
 PRECEPT_PASSWORD='a long password' python auth.py add alice author,approver,auditor --store $PRECEPT_STORE
 PRECEPT_PASSWORD='another long password' python auth.py add bob approver --store $PRECEPT_STORE   # alice cannot approve her own rules
 python -m uvicorn app:create_app --factory      # open http://127.0.0.1:8000/

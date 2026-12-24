@@ -61,8 +61,8 @@ def test_the_start_script_uses_the_platform_port_and_survives_a_restart(tmp_path
         assert c.post("/rules/DEPLOY-1/versions/1/test", headers=judge).json()["passed"]
         assert c.post("/rules/DEPLOY-1/versions/1/approve", headers=judge).status_code == 409
         assert c.post("/rules/DEPLOY-1/versions/1/approve", headers=second).status_code == 200
-        # the next quarter waits in the incoming area and loads through the API
-        assert c.get("/incoming", headers=judge).json()["folders"] == [{"folder": "2027Q2", "quarters": ["2027Q2"]}]
+        # the next three quarters wait in the incoming area and load through the API
+        assert c.get("/incoming", headers=judge).json()["folders"] == [{"folder": q, "quarters": [q]} for q in ("2027Q2", "2027Q3", "2027Q4")]
         assert c.post("/releases", json={"folder": "2027Q2"}, headers=second).status_code == 200
         active = c.get("/health").json()["active_snapshot"]
     finally:

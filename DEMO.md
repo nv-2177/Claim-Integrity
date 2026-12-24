@@ -16,6 +16,6 @@ Made-up data only. Start the service (README; set `PRECEPT_API_KEY`: the page it
 | 4:15 | Proof tab: **Run every attack** | "Eight attacks on a separate demo store: flip a byte in a table, edit or delete an audit entry, load a bad row, activate an untested rule, approve your own, forge a certificate. Each says CAUGHT, and that your real store was not touched." |
 | 4:45 | Quarters tab, **Roll back**, then say the limits | "Rollback shows which results were decided under the bad release. Everything here is made-up data; LIMITATIONS.md says what we haven't proven." |
 
-**Reset**: Demo tab, **Start / reset the demo** (rebuilds the demo store). Rules and lines you created stay in the real store's history; for a clean slate start a new store. To load 2027Q2 again, roll back first.
+**Reset**: Demo tab, **Start / reset the demo** (rebuilds the demo store). Rules and lines you created stay in the real store's history; for a clean slate start a new store. 2027Q2, 2027Q3 and 2027Q4 wait to be loaded, so the load can be shown three times; after that, roll back first.
 
 **If something fails**: the message at the foot of the window says why in plain words. A 401 means the session ended; sign in again.

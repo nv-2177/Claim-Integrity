@@ -5,7 +5,7 @@
 The sections below are the build log, written as the work went. Where they say real files were "not received" or a
 check was "not run", this section replaces them.
 
-- Tests: 496 pass, coverage 93% (`python -m coverage run -m pytest`, 90% gate). CI on GitHub Actions: 13 runs up to
+- Tests: 499 pass, coverage 93% (`python -m coverage run -m pytest`, 90% gate). CI on GitHub Actions: 13 runs up to
   3aac075, 10 passed; the 3 failures were each fixed by the next commit. The run on 3574be1 failed two tests, both
   reproduced and fixed: typing in the rule form right after Edit was overwritten when the saved version arrived, and a
   memory clean-up over old objects stalled the process (169 ms measured here, limit 100). The proofs now set aside the
@@ -168,3 +168,8 @@ Coverage 93% (bench.py included, 90% gate in `.coveragerc`). Fresh clone: 207 te
 - Same results: 63,120 lines sent through the old and the new code (late lines, invalid lines, odd text, retries) gave the same answers and the same ledger content.
 - `bench.py --new-quarter` run again on this server: PASS. Neither has been run on the laptop.
 - The start script and `test_deploy.py` work where only `python3` exists.
+
+## A date without a table (2026-12-24)
+
+- The page says NO TABLE and why, and offers a load only when that quarter is waiting. Its name was white on pale; fixed. A gap between held quarters is shown as a gap.
+- The start script leaves three made-up quarters to load (2027Q2, 2027Q3, 2027Q4), each with a visible limit change. All three were loaded one after another in a browser: 0 lost, 0 duplicated.

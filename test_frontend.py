@@ -70,6 +70,55 @@ def test_a_new_quarter_loads_while_claims_run_and_the_old_claim_keeps_its_table(
     expect(page.locator("#dayQuarters [data-q='2027Q1']")).to_have_attribute("data-pays", "2")
 
 
+def test_a_date_without_a_table_says_why_and_offers_only_what_can_be_loaded(page):
+    """2027Q2 and 2027Q4 wait to be loaded and 2027Q3 does not: the page must not offer to load a table nobody has."""
+    waiting = {"folders": [{"folder": "2027Q2", "quarters": ["2027Q2"]}, {"folder": "late", "quarters": ["2027Q4"]}, {"folder": "old", "quarters": ["2026Q4"]}]}
+    held = ["2026Q3", "2026Q4", "2027Q1"]
+
+    def releases(route):
+        reply = route.fetch()
+        body = reply.json()
+        one = body["held"][0]
+        body["held"] = [{**one, "quarter": q} for q in held]
+        route.fulfill(response=reply, json=body)
+    page.route("**/releases", releases)
+    page.route("**/incoming", lambda route: route.fulfill(json=waiting))
+    quarters = "#dayQuarters .quarter"
+    drop = """n => { const r = document.getElementById('dayPick'); r.value = r.max - n; r.dispatchEvent(new Event('input', {bubbles: true})); }"""
+    sign_in(page, page.url_base, "bob")
+    page.fill("#dayCode", "Z4001")
+    expect(page.locator(quarters)).to_have_count(4)
+    expect(page.locator(quarters).last).to_contain_text("not loaded yet")
+    tab(page, "releases")
+    expect(page.locator("#incoming option")).to_have_text(["2027Q2", "late (2027Q4)"])   # 2026Q4 is in service already
+    held.append("2027Q4")                                                        # loaded out of order: the gap is shown, and every date keeps its own column
+    tab(page, "command")
+    expect(page.locator(quarters)).to_have_count(7)
+    assert page.eval_on_selector_all(quarters, "b => b.map(x => x.dataset.q)") == ["2026Q3", "2026Q4", "2027Q1", "2027Q2", "2027Q3", "2027Q4", "2028Q1"]
+    expect(page.locator("[data-q='2027Q2'] > span")).to_have_text("not loaded yet")
+    expect(page.locator("[data-q='2027Q3'] > span")).to_have_text("no table yet")
+    page.evaluate(drop, 20)                                                      # 2028Q1: nobody has that table
+    expect(page.locator("#dayResult .outcome")).to_have_text("NO TABLE")
+    said = page.inner_text("#dayResult")
+    assert "2028Q1" in said and "no other quarter is used instead" in said and page.locator("#dayResult button").count() == 0
+    name = page.locator("#dayQuarters .quarter.on > b")
+    ink, tab_colour = name.evaluate("b => [getComputedStyle(b).color, getComputedStyle(b).backgroundColor]")
+    assert name.inner_text() == "2028Q1" and (ink, tab_colour) == ("rgb(255, 255, 255)", "rgb(27, 23, 22)")   # readable: white on black
+
+
+def test_the_load_button_opens_the_quarter_of_the_claim(page):
+    waiting = [{"folder": "a", "quarters": ["2030Q1"]}]
+    page.route("**/incoming", lambda route: route.fulfill(json={"folders": waiting}))
+    sign_in(page, page.url_base, "bob")
+    next_one = page.locator("#dayQuarters .quarter").last.get_attribute("data-q")
+    waiting.append({"folder": "b", "quarters": [next_one]})
+    tab(page, "claims"); tab(page, "command")
+    expect(page.locator("#dayQuarters .quarter").last).to_contain_text("not loaded yet")
+    page.evaluate("() => { const r = document.getElementById('dayPick'); r.value = r.max; r.dispatchEvent(new Event('input', {bubbles: true})); }")
+    page.click(f"#dayResult button:has-text('Load {next_one}')")
+    expect(page.locator("#incoming")).to_have_value("b")
+
+
 def test_the_date_of_service_picks_the_table_on_the_first_screen(page):
     sign_in(page, page.url_base, "ann")
     expect(page.locator("#dayQuarters .quarter").first).to_contain_text("2026Q3")

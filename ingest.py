@@ -8,7 +8,7 @@ An optional <root>/manifest.json maps "2027Q1/ptp_pra" to its expected data-row 
 
 Usage: python ingest.py <root> [--store DIR] [--activate]
        python ingest.py --sample [--store DIR] [--activate]
-       python ingest.py --next-quarter DIR     (write a made-up 2027Q2 folder to load later)
+       python ingest.py --next-quarter DIR     (write a made-up quarter to load later: 2027Q2, or 2027Q3 or 2027Q4 if DIR has that name)
 """
 from __future__ import annotations
 
@@ -310,16 +310,19 @@ def export_sample(source: Path, root: Path) -> None:
     _write_sample(_sample_rows(source, "sample_ptp.csv"), _sample_rows(source, "sample_mue.csv"), root)
 
 
-def export_next_quarter(source: Path, root: Path) -> None:
-    """A made-up 2027Q2 in the CMS folder layout: the 2027Q1 sample with two visible changes, so a
-    load shows which table a line used. Practitioner limit of Z4001: 2 becomes 3. Practitioner pair
-    Z1003/Z1004: a modifier may bypass it (indicator 1) becomes never (0)."""
+NEXT_QUARTERS = {"2027Q2": {"Z4001": "3"}, "2027Q3": {"Z4001": "3", "Z4005": "2"}, "2027Q4": {"Z4001": "3", "Z4005": "5"}}
+
+
+def export_next_quarter(source: Path, root: Path, quarter: str = "2027Q2") -> None:
+    """A made-up later quarter in the CMS folder layout: the 2027Q1 sample with visible changes, so a
+    load shows which table a line used. NEXT_QUARTERS gives the changed practitioner limits (Z4001 was 2,
+    Z4005 was 4). Practitioner pair Z1003/Z1004: a modifier may bypass it (indicator 1) becomes never (0)."""
     def moved(name):
-        return [{**r, "quarter": "2027Q2"} for r in _sample_rows(source, name) if r["quarter"] == "2027Q1"]
+        return [{**r, "quarter": quarter} for r in _sample_rows(source, name) if r["quarter"] == "2027Q1"]
     ptp, mue = moved("sample_ptp.csv"), moved("sample_mue.csv")
     for r in mue:
-        if (r["table"], r["code"]) == ("PRA", "Z4001"):
-            r["value"] = "3"
+        if r["table"] == "PRA":
+            r["value"] = NEXT_QUARTERS[quarter].get(r["code"], r["value"])
     for r in ptp:
         if (r["table"], r["column_one"], r["column_two"]) == ("PRA", "Z1003", "Z1004"):
             r["modifier_indicator"] = "0"
@@ -378,13 +381,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("root", nargs="?", help="folder of CMS files (default: $NCCI_DATA_DIR)")
     parser.add_argument("--sample", action="store_true", help="load the made-up sample tables")
-    parser.add_argument("--next-quarter", type=Path, metavar="DIR", help="only write a made-up 2027Q2 folder here")
+    parser.add_argument("--next-quarter", type=Path, metavar="DIR", help="only write a made-up quarter here: 2027Q2, or 2027Q3 or 2027Q4 if the folder has that name")
     parser.add_argument("--store", help="compiled tables and database (default: <root>/store or .local)")
     parser.add_argument("--activate", action="store_true", help="snapshot the latest releases and activate")
     args = parser.parse_args(argv)
     if args.next_quarter:
-        export_next_quarter(Path(__file__).resolve().parent, args.next_quarter)
-        print(f"wrote a made-up 2027Q2 to {args.next_quarter}")
+        quarter = args.next_quarter.name if args.next_quarter.name in NEXT_QUARTERS else "2027Q2"
+        export_next_quarter(Path(__file__).resolve().parent, args.next_quarter, quarter)
+        print(f"wrote a made-up {quarter} to {args.next_quarter}")
         return 0
     here = Path(__file__).resolve().parent
     with tempfile.TemporaryDirectory() as scratch:
