@@ -98,6 +98,8 @@ Check a certificate anywhere: `python verify.py certificate-1.json` (standard li
 
 ## Real CMS files (keep them outside the repository)
 
+[DATASETS.md](DATASETS.md) lists the files used (name, size, SHA-256, row counts), the download pages, the folder layout, what is missing and every command to rerun.
+
 ```
 # <root>/<quarter>/ptp_pra, ptp_oph (*.txt, every part of the quarter) and mue_pra, mue_oph, mue_dme (*.csv)
 python ingest.py <root> --store <store> --activate
