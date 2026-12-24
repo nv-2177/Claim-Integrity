@@ -52,8 +52,11 @@ What the clock covers, worst run of each (1,000,000 lines):
 | Made-up tables | the same | 4.09 s | the same laptop |
 | `--full-path`, made-up | process start, table load, CSV in, decisions, one explanation per edit, results | 5.99 s | 4-core Linux server |
 | `--api`, made-up | JSON both ways, HTTP, validation, decisions, durable ledger, explanations; one client | 47.9 s, worst of 3 | 4-core Linux server |
+| `--api`, made-up | the same | 20.63 s, worst of 3 | Apple M3 Pro laptop, 11 cores |
 
-The 60-second target is met on files and, on this server, by one client over HTTP. The HTTP run has not been timed on the laptop.
+The 60-second target is met on files and, on both of these machines, by one client over HTTP.
+
+`--new-quarter` on the M3 Pro laptop (one run, made-up tables): 4,827,000 rows loaded in 2.22 s while 1,000,000 lines ran; 0 lost, longest pause 5.1 ms.
 
 ## Run the service and the UI
 

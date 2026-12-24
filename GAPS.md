@@ -22,7 +22,8 @@ Status: DONE, TODO, TEAM (needs a person or files).
 
 - [x] DONE  Whole path timed: CSV in, table load, explanations, process start: 5.99 s worst of 3, made-up data, 4-core Linux server (bench_full_path_results.json)
 - [x] DONE  Through POST /claims/stream, one client: 47.9 s worst of 3 (46.0, 47.3, 47.9) on the same server; it was 67.1 s the same day before the fix, 75.9 s when first recorded (bench_api_results.json; 0 lost, 0 duplicated, 0 differences from a direct run)
-- [ ] TODO  Rerun `python bench.py --api` and `python bench.py --new-quarter` on the laptop: both were run on the Linux server only
+- [x] DONE  The same API run on a laptop (Apple M3 Pro, 11 cores, 18 GB, on battery, other programs open): 20.63 s worst of 3 (20.06, 20.19, 20.63), 0 HTTP errors, 0 lost, 0 duplicated, 0 differences from a direct run
+- [x] DONE  `python bench.py --new-quarter` on that laptop, one run, made-up data: 4,827,000 rows loaded in 2.22 s while 1,000,000 lines ran (29.91 s, paced), 0 lost, 0 duplicated, 0 wrong-quarter edits, 0 of 147,621 earlier lines changed, longest pause 5.1 ms
 
 ## Hot reload and temporal correctness (20%)
 - [x] DONE  Quarter chosen by date of service; versions side by side
