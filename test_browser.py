@@ -119,6 +119,7 @@ def test_every_control_works_in_a_real_browser(server, browser, tmp_path):
 
     # Claims: send lines, see the table, open a trace, download a certificate
     tab(page, "claims")
+    page.click("#asText summary")
     page.fill("#claimText", "c1,1,b1,p,2027-02-01,practitioner,Z4001,,9\nc1,2,b2,p,2027-02-01,practitioner,Z1001,,1\nc1,3,b2,p,2027-02-01,practitioner,Z1002,,1\nc1,4,b3,p,2027-02-01,practitioner,Z1003,,1\nc1,5,b3,p,2027-02-01,practitioner,Z1004,59,1")
     assert "Decided 5 line(s)" in click(page, "#sendClaims")
     page.click("#loadLines")
@@ -144,6 +145,7 @@ def test_every_control_works_in_a_real_browser(server, browser, tmp_path):
     # a second version of the same rule (limit 1 becomes 4), then the side-by-side diff
     edited = page.input_value("#draftJson")
     assert '"min_units": 2' in edited
+    page.click("#asJson summary")
     page.fill("#draftJson", edited.replace('"min_units": 2', '"min_units": 4'))
     assert "version 2" in click(page, "#saveDraft")
     page.wait_for_selector("#diffA option >> nth=1", state="attached")
@@ -204,6 +206,7 @@ def test_every_control_works_in_a_real_browser(server, browser, tmp_path):
     page.fill("#folder", "second")
     assert "Switched to" in click(page, "#loadFolder")
     tab(page, "claims")
+    page.click("#asText summary")
     page.fill("#claimText", "c9,1,late,p,2027-02-01,practitioner,Z4001,,3")
     assert "Decided 1" in click(page, "#sendClaims")
     tab(page, "releases")

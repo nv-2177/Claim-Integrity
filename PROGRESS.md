@@ -5,7 +5,7 @@
 The sections below are the build log, written as the work went. Where they say real files were "not received" or a
 check was "not run", this section replaces them.
 
-- Tests: 462 pass, coverage 93% (`python -m coverage run -m pytest`, 90% gate). CI on GitHub Actions: 13 runs up to
+- Tests: 475 pass, coverage 94% (`python -m coverage run -m pytest`, 90% gate). CI on GitHub Actions: 13 runs up to
   3aac075, 10 passed; the 3 failures were each fixed by the next commit. The run on 3574be1 failed two tests, both
   reproduced and fixed: typing in the rule form right after Edit was overwritten when the saved version arrived, and a
   memory clean-up over old objects stalled the process (169 ms measured here, limit 100). The proofs now set aside the
@@ -150,3 +150,10 @@ Coverage 93% (bench.py included, 90% gate in `.coveragerc`). Fresh clone: 207 te
   in `.local/` are now allowed; everything else inside the clone is still refused.
 - The container start script now uses the platform's `PORT`, adds a second user who can approve, and leaves 2027Q2 waiting to be loaded.
 - Service memory with the sample tables, child processes included, during a load and the attacks: 291 MB peak.
+
+## Claim-form frontend (2026-12-24, made-up data)
+
+- The screens look like a claim form: printed red boxes, typed entries, a stamp for the decision. Drag a claim across dates and units; each quarter is a sheet.
+- The live load shows a row per quarter and a column per batch, split by what the engine answered. The overview lists the real tables held and missing, read from DATA.md.
+- Fixed: refreshing the page signed the user out. A preview could be sent after sign-out.
+- The 27 cases where a reviewer and the key differ are listed side by side in `human review/DISPUTED.md`. No key and no answer was changed.

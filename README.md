@@ -87,12 +87,12 @@ a minute before showing it. Six wrong passwords lock a name for five minutes, an
 
 ## What is on the screens
 
-Overview (move a date of service and see which quarter's table decides the line; the benchmark times against the 60-second limit; **the five judged criteria**, each with its measured value, source file and what is not proven) ·
-Claims (send lines, trace every edit, download a **decision certificate**) · Quarters and hot reload (every quarter side by side,
-**load a new quarter while claims run**, roll back and see **which results the bad release affected**) · Rule studio (plain-language
+Overview (drag a claim across dates and units: each quarter is its own sheet, solid red is what both engines deny; the recorded benchmark times against the 60-second limit, replayed at real speed; which real CMS tables were loaded and which are missing; **the five judged criteria**, each with its measured value, source file and what is not proven) ·
+Claims (change a line and see the answer at once, send lines, trace every edit, download a **decision certificate**) · Quarters (every quarter side by side,
+**load a new quarter while claims run**, roll back and see **which results the bad release affected**) · Rules (plain-language
 draft or form, said back in words, conflict check, generated tests, approval, shadow, activate, rollback) · Simulator · Audit log (chain, stored decisions) · Proof (**judge challenge**: both
 engines side by side; **replay** under any held release; **replay claims under two releases** (an original and a replacement, listing every changed decision); **quarter change radar**; **break-it** on a separate demo store) ·
-Guided demo with reset.
+Demo (guided, with reset). Ctrl K or Cmd K opens any screen or stored line.
 
 Check a certificate anywhere: `python verify.py certificate-1.json` (standard library only; one changed byte fails).
 

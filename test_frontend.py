@@ -1,5 +1,7 @@
 """The page follows the problem statement: a scorecard for the five criteria, a quarter board, a live load
 of a new quarter with claims running, and a rule form instead of raw JSON. Driven in a real browser."""
+import csv
+import json
 import re
 
 import pytest
@@ -54,11 +56,24 @@ def test_a_new_quarter_loads_while_claims_run_and_the_old_claim_keeps_its_table(
     assert "NOT_EVALUABLE" in after.nth(0).inner_text() and "PAY" in after.nth(1).inner_text()
     expect(page.locator("#quarterBoard thead th")).to_have_count(5)
     assert "2027Q2" in page.inner_text("#quarterBoard thead")
+    batches = page.locator("#liveOut .bars .bar").count()                        # one column per batch, one row per quarter
+    rows = page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#liveOut .tray[data-q]')].map(t => [t.dataset.q,
+        [...t.querySelectorAll('.slot')].map(s => [...s.children].map(x => x.dataset.d))]))""")
+    assert list(rows) == ["2026Q3", "2026Q4", "2027Q1", "2027Q2"] and all(len(r) == batches for r in rows.values())
+    fresh = page.eval_on_selector_all("#liveOut .bars .bar", "b => b.map(x => x.classList.contains('new'))")
+    for q, row in rows.items():
+        for is_new, says in zip(fresh, row):
+            assert ("NOT_EVALUABLE" in says) == (q == "2027Q2" and not is_new) if says else True, (q, is_new, says)
+    tab(page, "command")                                                        # the claim map has the new limit, the old ones stay
+    page.fill("#dayCode", "Z4001")
+    expect(page.locator("#dayQuarters [data-q='2027Q2']")).to_have_attribute("data-pays", "3")
+    expect(page.locator("#dayQuarters [data-q='2027Q1']")).to_have_attribute("data-pays", "2")
 
 
 def test_the_date_of_service_picks_the_table_on_the_first_screen(page):
     sign_in(page, page.url_base, "ann")
     expect(page.locator("#dayQuarters .quarter").first).to_contain_text("2026Q3")
+    page.fill("#dayCode", "Z4001")
     def pick(day, units):
         page.fill("#dayUnits", units)
         page.evaluate("""d => { const r = document.getElementById('dayPick');
@@ -72,6 +87,77 @@ def test_the_date_of_service_picks_the_table_on_the_first_screen(page):
     before = page.evaluate("fetch('/health').then(r => r.json()).then(r => r.lines_received)")
     pick("2026-10-01", "3")
     assert page.evaluate("fetch('/health').then(r => r.json()).then(r => r.lines_received)") == before   # trying a date stores nothing
+
+
+def test_the_map_shows_the_limits_of_the_source_table_for_every_code(page):
+    """Checked against sample_mue.csv itself: a code without a published limit has no denied square."""
+    with (HERE / "sample_mue.csv").open() as f:
+        limits = {(r["code"], r["quarter"]): int(r["value"]) for r in csv.DictReader(f) if r["table"] == "PRA"}
+    codes = sorted({c for c, _ in limits if c.startswith("Z40")})
+    assert len(codes) == 7
+    sign_in(page, page.url_base, "ann")
+    offered = page.eval_on_selector_all("#dayCodes option", "o => o.map(x => x.value)")
+    assert offered == codes
+    for code in codes:
+        page.fill("#dayCode", code)
+        for q in ("2026Q3", "2026Q4", "2027Q1"):
+            block = page.locator(f"#dayQuarters [data-code='{code}'][data-q='{q}']")
+            expect(block).to_have_attribute("data-pays", str(min(6, limits.get((code, q), 6))))
+    page.fill("#dayCode", "Z4006"); page.fill("#dayUnits", "6")                  # nothing published for 2026Q3, 5 from 2026Q4
+    page.evaluate("() => { const r = document.getElementById('dayPick'); r.value = 10; r.dispatchEvent(new Event('input', {bubbles: true})); }")
+    expect(page.locator("#dayResult .outcome")).to_have_text("PAY")
+    assert "within the limit" not in page.inner_text("#dayResult")               # there is no limit to be within
+
+
+def test_with_real_tables_the_map_starts_from_a_code_that_was_really_sent(page):
+    """The made-up codes are not in the CMS tables: they are neither offered nor picked there."""
+    sign_in(page, page.url_base, "zed")
+    tab(page, "claims")
+    page.click("#asText summary")
+    page.fill("#claimText", "r1,1,realmode,p,2027-02-01,practitioner,Z1003,,1")
+    assert "Decided 1" in click(page, "#sendClaims")
+    def real(route):
+        answer = route.fetch()
+        route.fulfill(response=answer, json={**answer.json(), "synthetic": False})
+    page.route("**/releases", real)
+    page.evaluate("history.replaceState(null, '', '/ui/')")
+    page.reload()
+    page.wait_for_selector("#day:not([hidden])")
+    expect(page.locator("#dayCode")).to_have_value("Z1003")
+    expect(page.locator("#dayQuarters [data-q='2027Q1']")).to_have_attribute("data-pays", "5")
+    assert page.locator("#dayCodes option").count() == 0
+
+
+def test_a_half_typed_code_asks_nothing(page):
+    sign_in(page, page.url_base, "ann")
+    page.locator("#dayResult .outcome").wait_for()
+    asked = []
+    page.on("request", lambda r: asked.append(r.url) if "/challenge" in r.url else None)
+    page.fill("#dayCode", "Z40")
+    page.wait_for_timeout(300)
+    assert not asked and page.locator("#dayResult .outcome").count() == 0
+
+
+def test_the_claim_on_the_sign_in_page_is_true(page):
+    """The sample claim there shows two dates and two stamps: both are checked against the source table."""
+    with (HERE / "sample_mue.csv").open() as f:
+        limit = {r["quarter"]: int(r["value"]) for r in csv.DictReader(f) if (r["table"], r["code"]) == ("PRA", "Z4005")}
+    page.goto(page.url_base + "/")
+    shown = page.evaluate("ART")
+    assert len(shown) == 2 and {a["stamp"] for a in shown} == {"PAY", "DENY"}
+    for a in shown:
+        month, _, year = a["date"].split("/")
+        assert a["quarter"] == f"{year}Q{(int(month) + 2) // 3}" and a["limit"] == limit[a["quarter"]]
+        assert a["stamp"] == ("DENY" if 3 > a["limit"] else "PAY")
+
+
+def test_the_overview_says_which_real_tables_were_run_and_which_are_missing(page):
+    sign_in(page, page.url_base, "ann")
+    cells = page.locator("#dataTable td[data-table]")
+    expect(cells).to_have_count(10)                                              # five tables, two quarters
+    expect(page.locator("#dataTable td.gap")).to_have_count(4)
+    expect(page.locator("#dataTable")).to_contain_text("2,641,856")
+    expect(page.locator("#dataNote")).to_contain_text("made-up tables")          # what this server itself decides on
 
 
 def test_dragging_the_date_never_shows_an_answer_for_another_date(page):
@@ -88,6 +174,10 @@ def test_dragging_the_date_never_shows_an_answer_for_another_date(page):
 def test_the_speed_chart_shows_every_run_against_the_limit(page):
     sign_in(page, page.url_base, "ann")
     expect(page.locator("#speed .run")).to_have_count(4)
+    real = json.loads((HERE / "bench_real_results.json").read_text())
+    assert float(page.get_attribute("#gauge", "data-s")) == max(real[k]["end_to_end_s"]["worst"] for k in ("cold", "warm"))   # the dial starts on the real tables
+    page.click("#speed .run >> nth=3")
+    assert float(page.get_attribute("#gauge", "data-s")) == json.loads((HERE / "bench_api_results.json").read_text())["total_s"] and "over the 60 s limit" in page.inner_text("#gaugeText")
     over = page.locator("#speed .run.over")
     expect(over).to_have_count(1)
     assert "over the 60 s limit" in over.inner_text()
@@ -96,6 +186,7 @@ def test_the_speed_chart_shows_every_run_against_the_limit(page):
 def test_claim_lines_are_edited_in_a_grid_and_the_text_follows(page):
     sign_in(page, page.url_base, "zed")
     tab(page, "claims")
+    page.click("#asText summary")
     page.fill("#claimText", "g1,1,gridpat,p,2027-02-01,practitioner,Z1003,,1")
     page.click("#addLine")
     expect(page.locator("#claimGrid tbody tr")).to_have_count(2)
@@ -122,6 +213,11 @@ def test_a_rule_is_written_in_a_form_and_the_words_follow(page):
     expect(page.locator("#ruleProblems")).to_be_empty()
     assert "Saved FORM-7 version 1" in click(page, "#saveDraft")
     expect(page.locator("#rdSteps li")).to_have_count(4)
+    expect(page.locator("#rdActions button.primary")).to_have_text("Run generated tests")   # the next step stands out
+    page.click("#rdActions button.primary")
+    expect(page.locator("#rdSteps li.done")).to_have_count(1)
+    expect(page.locator("#rdActions button.primary")).to_have_text("Simulate…")
+    assert "Passed" in page.inner_text("#rdResult")                              # and its result stays on screen
     # editing starts from the saved version and makes a new one
     page.click("#editRule")
     assert page.input_value("#f_min_units") == "2"
@@ -161,6 +257,120 @@ def test_the_trace_names_the_rule_the_table_version_and_the_reason(page):
     edit = page.locator("#traceBody .edit").first
     expect(edit).to_contain_text("MUE-PRA-Z4001")
     assert re.search(r"2027Q1 release \d", edit.inner_text()) and "exceed the MUE limit" in edit.inner_text()
+
+
+def test_the_claim_is_dragged_across_dates_and_units(page):
+    """The map is drawn from the engines' own answers; dragging the claim changes its date and its units."""
+    sign_in(page, page.url_base, "ann")
+    page.fill("#dayCode", "Z4001")
+    first = page.locator("#dayQuarters [data-q='2026Q3']")
+    expect(first).to_have_attribute("data-pays", "2")                            # up to 2 units pay in the made-up table
+    page.locator("#dayResult .outcome").wait_for()
+    page.locator("#dayMap").scroll_into_view_if_needed()
+    area, mark = page.locator("#dayMap").bounding_box(), page.locator("#dayClaim").bounding_box()
+    rows = int(page.get_attribute("#dayMap", "data-rows"))
+    page.mouse.move(mark["x"] + mark["width"] / 2, mark["y"] + mark["height"] / 2)
+    page.mouse.down()
+    def drop(share, units):
+        page.mouse.move(area["x"] + area["width"] * share, area["y"] + area["height"] * (1 - (units - .5) / rows), steps=6)
+    drop(.1, 1)
+    expect(page.locator("#dayUnits")).to_have_value("1")
+    expect(page.locator("#dayResult .outcome")).to_have_text("PAY")
+    assert page.get_attribute("#dayPick", "aria-valuetext").startswith(("2026-07", "2026-08"))
+    drop(.1, 5)
+    expect(page.locator("#dayUnits")).to_have_value("5")
+    expect(page.locator("#dayResult .outcome")).to_have_text("DENY")
+    page.mouse.up()
+    page.mouse.move(area["x"] + area["width"] * .5, area["y"] + 5)               # let go: moving on changes nothing
+    expect(page.locator("#dayUnits")).to_have_value("5")
+    page.focus("#dayPick"); page.keyboard.press("ArrowUp")                       # and it all works from the keyboard
+    expect(page.locator("#dayUnits")).to_have_value("6")
+    before = page.get_attribute("#dayPick", "aria-valuetext")
+    page.keyboard.press("ArrowRight")
+    assert page.get_attribute("#dayPick", "aria-valuetext") > before
+    page.click("#unitsLess")
+    expect(page.locator("#dayUnits")).to_have_value("5")
+
+
+def test_lines_are_decided_while_they_are_typed_and_nothing_is_stored(page):
+    sign_in(page, page.url_base, "zed")
+    tab(page, "claims")
+    count = "fetch('/health').then(r => r.json()).then(r => r.lines_received)"
+    before = page.evaluate(count)
+    page.click("#examples button >> nth=0")
+    row = page.locator("#claimGrid tbody tr").first
+    expect(row.locator(".outcome")).to_have_text("DENY")
+    row.locator("[data-f=units]").fill("1")
+    expect(row.locator(".outcome")).to_have_text("PAY")
+    row.locator("[data-f=dos]").evaluate("e => { e.value = ''; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+    expect(row.locator(".outcome")).to_have_text("QUARANTINED")                  # half-typed lines are no error
+    assert page.evaluate(count) == before
+
+
+def test_a_late_preview_never_lands_on_changed_lines(page):
+    sign_in(page, page.url_base, "zed")
+    tab(page, "claims")
+    page.click("#examples button >> nth=0")
+    row = page.locator("#claimGrid tbody tr").first
+    expect(row.locator(".outcome")).to_have_text("DENY")
+    held = []
+    page.route("**/challenge", held.append)
+    row.locator("[data-f=units]").fill("1")
+    expect(row.locator(".outcome")).to_have_count(0)                             # the old answer goes at once
+    page.wait_for_timeout(400)
+    row.locator("[data-f=units]").fill("8")
+    page.wait_for_timeout(400)
+    assert len(held) == 2
+    held[1].continue_(); expect(row.locator(".outcome")).to_have_text("DENY")
+    held[0].continue_(); page.wait_for_timeout(300)
+    expect(row.locator(".outcome")).to_have_text("DENY")
+    page.unroute("**/challenge")
+
+
+def test_the_recorded_runs_replay_at_their_real_speed(page):
+    sign_in(page, page.url_base, "ann")
+    expect(page.locator("#speed .run")).to_have_count(4)
+    full = page.eval_on_selector_all("#speed .bar", "b => b.map(x => x.style.width)")
+    page.click("#race")
+    page.wait_for_timeout(2500)
+    done = page.eval_on_selector_all("#speed .run", "r => r.map(x => x.classList.contains('going'))")
+    assert done == [False, True, True, True]                                     # 1.62 s is over, 4.09 s and more are not
+    assert "recorded" in page.inner_text("#raceNote")
+    page.click("#race")                                                          # stop: the full bars are back
+    assert page.eval_on_selector_all("#speed .bar", "b => b.map(x => x.style.width)") == full
+
+
+def test_the_quick_menu_opens_screens_and_lines_from_the_keyboard(page):
+    sign_in(page, page.url_base, "zed")
+    tab(page, "claims")
+    page.click("#examples button >> nth=0")
+    assert "Decided" in click(page, "#sendClaims")
+    page.keyboard.press("Control+k")
+    page.wait_for_selector("#menu[open]")
+    page.keyboard.type("proof"); page.keyboard.press("Enter")
+    page.wait_for_selector("#proof:not([hidden])")
+    expect(page.locator("#menu")).to_be_hidden()
+    page.keyboard.press("Control+k"); page.keyboard.type("1"); page.keyboard.press("Enter")
+    page.wait_for_selector("#claims:not([hidden]) #trace:not([hidden])")
+    expect(page.locator("#traceSeq")).to_have_text("1")
+    page.keyboard.press("Control+k"); page.keyboard.press("Escape")
+    expect(page.locator("#menu")).to_be_hidden()
+
+
+def test_back_and_reload_keep_the_screen(page):
+    sign_in(page, page.url_base, "zed")
+    tab(page, "claims"); tab(page, "proof")
+    page.go_back()
+    page.wait_for_selector("#claims:not([hidden])")
+    page.reload()
+    page.wait_for_selector("#claims:not([hidden])")
+    assert page.is_hidden("#command")
+    expect(page.locator("#claimGrid .outcome").first).to_be_visible()
+    page.fill("#claimGrid [data-f=units]", "2")                                  # a preview is waiting when signing out
+    sign_out(page)
+    page.go_back()                                                               # signed out: no screen opens
+    page.wait_for_timeout(200)
+    assert page.is_visible("#login") and page.is_hidden("#claims") and page.is_hidden("#proof")
 
 
 @pytest.mark.parametrize("width", [390, 1280])

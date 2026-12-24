@@ -1,5 +1,6 @@
 """The overview's scorecard: every number is read from a saved result file, never typed into the page."""
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -34,6 +35,14 @@ def test_numbers_follow_the_result_files(tmp_path):
     (tmp_path / "bench_real_results.json").unlink()
     missing = by_key(scorecard.build(tmp_path))["throughput"]
     assert missing["headline"] == "not measured" and missing["state"] == "missing"
+
+
+def test_cases_a_reviewer_disputes_are_counted_and_shown(tmp_path):
+    """Counted from the review files: another outcome than the key on any line disputes the case. GAPS.md lists the same cases."""
+    listed = next(l for l in (HERE / "GAPS.md").read_text().splitlines() if "27 disputed" in l)
+    assert scorecard.disputed(HERE) == set(re.findall(r"\b[AC]\d{3}\b", listed)) and len(scorecard.disputed(HERE)) == 27
+    assert "27 cases are disputed" in by_key(scorecard.build(HERE))["accuracy"]["not_proven"]
+    assert scorecard.disputed(tmp_path) == set()                                 # no review files, nothing claimed
 
 
 def test_the_worst_run_is_the_worst_of_cold_and_warm():
@@ -79,3 +88,18 @@ def test_describe_says_a_rule_in_words_or_lists_its_problems(api):
     bad = api.post("/rules/describe", json={"rule": {"rule_id": "FORM-1", "codes": ["??"], "action": "PAY"}}).json()
     assert bad["says"] is None and any("bad code" in p for p in bad["problems"]) and any("DENY or REVIEW" in p for p in bad["problems"])
     assert api.get("/rules").json() == []        # nothing was saved
+
+
+def test_the_real_tables_shown_are_the_ones_data_md_records(tmp_path):
+    """Counts come from DATA.md, a gap is a table no count exists for, and the benchmark file must agree with DATA.md."""
+    data = scorecard.build(HERE)["data"]
+    held = {(r["quarter"], r["table"], r["source"]): r for r in data["tables"]}
+    ran = json.loads((HERE / "bench_real_results.json").read_text())["tables"]
+    for key, rows in ran.items():
+        quarter, source, table = key.split()
+        assert held[quarter, table.upper(), source]["rows"] == rows and held[quarter, table.upper(), source]["benchmarked"], key
+    assert {k for k, r in held.items() if r["rows"] and not r["benchmarked"]} == {("2026Q4", "PTP", "PRA")}
+    assert {k for k, r in held.items() if r["rows"] is None} == {("2026Q4", "PTP", "OPH"), ("2026Q4", "MUE", "PRA"), ("2026Q4", "MUE", "OPH"), ("2026Q4", "MUE", "DME")}
+    assert data["rows"] == sum(r["rows"] or 0 for r in data["tables"]) and data["refused"] == 0
+    assert scorecard.build(tmp_path)["data"]["tables"] == []                     # nothing recorded, nothing claimed
+    assert "DATA.md" in (HERE / "Dockerfile").read_text()                        # the deployed page needs the record too

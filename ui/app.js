@@ -18,7 +18,16 @@ function el(tag, attrs = {}, ...kids) {
 const clear = (node) => { while (node.firstChild) node.removeChild(node.firstChild); return node; };
 const pretty = (value) => JSON.stringify(value, null, 2);
 
-function say(text, kind = "") { const s = $("status"); s.textContent = text; s.className = kind; }
+function say(text, kind = "") {
+  const s = $("status"); s.textContent = text; s.className = "";
+  void s.offsetWidth; s.className = kind;               // the same words twice still show again
+}
+// a table row that opens something, by pointer or by keyboard
+const pickRow = (attrs, open, ...cells) => {
+  const row = el("tr", { ...attrs, class: "pick", tabindex: "0", onclick: open }, ...cells);
+  row.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target === row) open(); });
+  return row;
+};
 
 async function call(method, url, body, extra = {}) {
   const headers = { ...extra };
@@ -39,19 +48,33 @@ const act = async (job, done) => {
   catch (e) { say(e.message, "error"); return null; }
 };
 
+// the claim on the sign-in page: the same line on two dates, as the made-up tables decide it (test_frontend.py checks it)
+const ART = [{ date: "09/15/2026", quarter: "2026Q3", limit: 1, stamp: "DENY" }, { date: "10/15/2026", quarter: "2026Q4", limit: 4, stamp: "PAY" }];
+let artAt = 0;
+function drawArt() {
+  const a = ART[artAt % ART.length], stamp = $("artStamp").cloneNode();
+  $("artDate").textContent = a.date; $("artQuarter").textContent = a.quarter; $("artLimit").textContent = a.limit;
+  stamp.className = "stamp " + a.stamp; stamp.textContent = a.stamp; $("artStamp").replaceWith(stamp);      // a new node, so it lands again
+}
+drawArt();
+setInterval(() => { if (!$("login").hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) { artAt++; drawArt(); } }, 3200);
+
 // sign in -----------------------------------------------------------------------
 function signOut() {
+  clearTimeout(dayTimer); clearTimeout(previewTimer); dayTurn++; previewTurn++;   // nothing is asked after signing out
   token = null; me = null; sessionStorage.removeItem("precept-token");
-  $("tabs").hidden = true; $("who").textContent = "";
+  $("tabs").hidden = $("goTo").hidden = true; $("who").textContent = ""; $("menu").close();
+  history.replaceState(null, "", location.pathname);
   document.querySelectorAll(".tab").forEach((t) => (t.hidden = true));
   $("login").hidden = false;
 }
 async function enter() {
   me = await call("GET", "/auth/me");
-  $("login").hidden = true; $("tabs").hidden = false;
-  clear($("who")).append(`${me.user} (${me.roles.join(", ")}) `, el("button", { onclick: async () => {
-    await act(() => call("POST", "/auth/logout")); signOut(); } }, "Sign out"));
-  show("command"); say("");
+  $("login").hidden = true; $("tabs").hidden = $("goTo").hidden = false;
+  clear($("who")).append(me.user, el("span", { class: "roles" }, ` (${me.roles.join(", ")})`), " ", el("button", { onclick: async () => {
+    const bye = call("POST", "/auth/logout"); signOut(); await act(() => bye); } }, "Sign out"));
+  show(screenInAddress(), false); say("");
+  return true;                                          // a reload stays signed in
 }
 $("loginForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -60,12 +83,17 @@ $("loginForm").addEventListener("submit", async (event) => {
   event.target.reset();
   if (r) { token = r.token; sessionStorage.setItem("precept-token", token); await act(enter); }
 });
-function show(name) {
+const screens = [...document.querySelectorAll("#tabs button")].map((b) => b.dataset.tab);
+const screenInAddress = () => screens.includes(location.hash.slice(1)) ? location.hash.slice(1) : "command";
+function show(name, remember = true) {
+  if (remember && screenInAddress() !== name) history.pushState(null, "", "#" + name);
+  if ($(name).hidden) scrollTo(0, 0);
   document.querySelectorAll(".tab").forEach((t) => (t.hidden = t.id !== name));
-  document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  document.querySelectorAll("#tabs button").forEach((b) => { b.classList.toggle("on", b.dataset.tab === name); if (b.dataset.tab === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
   ({ command: loadCommand, claims: loadLines, rules: loadRules, releases: loadReleases, evidence: loadAudit, proof: loadSnaps }[name] || (() => {}))();
 }
 document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => show(b.dataset.tab)));
+addEventListener("popstate", () => { if (me) show(screenInAddress(), false); });
 const can = (role) => me && me.roles.includes(role);
 
 // command center ------------------------------------------------------------------
@@ -75,6 +103,7 @@ async function loadCommand() {
   const c = await act(() => call("GET", "/command"));
   if (!c) return;
   loadScorecard(); loadDay();
+  $("dataHere").textContent = c.snapshot.synthetic ? "This server decides on made-up tables." : "This server decides on real CMS tables.";
   const cards = clear($("ccCards"));
   cards.append(stat("Lines received", c.lines_received),
     stat("Active snapshot", c.snapshot.id + (c.snapshot.synthetic ? " (made-up data)" : "")),
@@ -89,46 +118,118 @@ async function loadCommand() {
   if (total) out.append(bar);
   out.append(el("div", { class: "chips" }, ...kinds.map((k) => el("span", {}, outcome(k), " ", el("b", {}, (c.outcomes[k] || 0).toLocaleString("en-US")), total ? ` ${Math.round(100 * (c.outcomes[k] || 0) / total)}%` : ""))));
   const body = clear($("ccEdits").tBodies[0]);
+  if (!c.top_edits.length) body.append(el("tr", {}, el("td", { colspan: "3", class: "note" }, "None yet. Decide a line on the Claims screen.")));
   for (const e of c.top_edits) body.append(el("tr", {}, el("td", {}, e.rule_id), el("td", {}, e.kind), el("td", {}, e.lines)));
   const w = clear($("ccWaiting"));
   for (const r of c.rules.waiting_for_approval) w.append(el("li", {}, `${r.rule_id} v${r.version}, written by ${r.author}`));
   if (!c.rules.waiting_for_approval.length) w.append(el("li", { class: "note" }, "nothing is waiting"));
   const recent = clear($("ccRecent"));
-  for (const e of c.audit.recent) recent.append(el("li", {}, `${e.at}  ${e.actor}: ${e.action}`));
+  for (const e of c.audit.recent) recent.append(el("li", { title: e.at }, el("span", { class: "note" }, e.at.slice(5, 16).replace("T", " ")), ` ${e.action.replaceAll("_", " ")}, ${e.actor}`));
+}
+
+// which real tables were loaded and run, and which are missing: the counts recorded in DATA.md
+const SHEET_SOURCES = { PRA: "practitioner", OPH: "hospital outpatient", DME: "medical equipment" };
+function drawData(d) {
+  $("data").hidden = !d.tables.length;
+  const quarters = [...new Set(d.tables.map((t) => t.quarter))], kinds = [...new Set(d.tables.map((t) => t.table + " " + t.source))];
+  $("dataHead").textContent = `${d.rows.toLocaleString("en-US")} rows of real CMS tables loaded, ${d.refused.toLocaleString("en-US")} refused`;
+  clear($("dataTable").tHead).append(el("tr", {}, el("th", {}, "Table"), ...quarters.map((q) => el("th", {}, q))));
+  const body = clear($("dataTable").tBodies[0]);
+  for (const kind of kinds) {
+    const [table, source] = kind.split(" ");
+    body.append(el("tr", {}, el("th", {}, table === "PTP" ? "Code pairs (PTP), " : "Unit limits (MUE), ", SHEET_SOURCES[source]), ...quarters.map((q) => {
+      const t = d.tables.find((x) => x.quarter === q && x.table === table && x.source === source);
+      return t.rows === null ? el("td", { class: "gap", "data-table": kind }, el("b", {}, "not loaded"), el("span", { class: "note" }, "a file is missing"))
+        : el("td", { "data-table": kind }, el("b", {}, t.rows.toLocaleString("en-US")), el("span", { class: "note" }, t.benchmarked ? "used in the timed run" : "loaded and checked only"));
+    })));
+  }
+  $("dataClaims").textContent = `Claims in the timed run: ${d.claim_lines.toLocaleString("en-US")} lines drawn from CMS synthetic claims (DE-SynPUF carrier samples 1A and 1B), with dates, units and modifiers generated. CMS files are never published with this project.`;
 }
 
 async function loadScorecard() {
   const r = await act(() => call("GET", "/scorecard"));
   if (!r) return;
+  stopRace();
   const top = Math.max(r.speed.limit_s, ...r.speed.runs.map((x) => x.seconds)) * 1.02, chart = clear($("speed"));
-  for (const x of r.speed.runs) {
+  for (const [i, x] of r.speed.runs.entries()) {
     const over = x.seconds > r.speed.limit_s, fill = el("i", { class: "bar" }), limit = el("i", { class: "limit" });
-    fill.style.width = 100 * x.seconds / top + "%"; limit.style.left = 100 * r.speed.limit_s / top + "%";
-    chart.append(el("div", { class: "run" + (over ? " over" : ""), title: `${x.name}: ${x.seconds} s (${x.file})` },
+    fill.style.width = 100 * x.seconds / top + "%"; fill.dataset.full = fill.style.width; limit.style.left = 100 * r.speed.limit_s / top + "%";
+    chart.append(el("div", { class: "run" + (over ? " over" : ""), "data-s": x.seconds, "data-top": top, tabindex: "0", role: "button", onclick: () => pickRun(chart.children[i]), title: `${x.name}: ${x.seconds} s (${x.file})` },
       el("div", {}, el("b", {}, x.name), el("div", { class: "note" }, x.machine)),
       el("div", { class: "track" }, fill, limit),
       el("div", { class: "secs" }, el("b", {}, x.seconds.toFixed(x.seconds < 10 ? 2 : 1) + " s"), over ? el("div", { class: "bad" }, `over the ${r.speed.limit_s} s limit`) : "")));
+    chart.lastChild.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pickRun(e.currentTarget); } });
   }
+  if (chart.firstChild) pickRun(chart.firstChild);
+  drawData(r.data);
   const box = clear($("scCards"));
   for (const c of r.criteria) box.append(el("article", { class: "criterion", "data-key": c.key },
     el("div", { class: "weight" }, c.weight + "%"),
     el("div", {}, el("h3", {}, c.name),
       el("p", { class: "headline" + (c.state === "measured" ? "" : " warn") }, c.headline + (c.state === "stale" ? " (stale: made from other cases)" : "")),
-      el("ul", {}, ...c.evidence.map((x) => el("li", {}, x))),
-      el("p", { class: "open" }, el("b", {}, "Not proven: "), c.not_proven),
-      el("p", { class: "note" }, "Source: " + c.files.join(", "))),
+      el("details", {}, el("summary", {}, "Evidence"), el("ul", {}, ...c.evidence.map((x) => el("li", {}, x))), el("p", { class: "note" }, "Source: " + c.files.join(", ")))),
+    el("p", { class: "open" }, el("b", {}, "Not proven: "), c.not_proven),
     c.tab === "command" ? "" : el("button", { onclick: () => show(c.tab) }, "Open")));
 }
 
-// the date picker: every held quarter on one line, plus the next one, which nobody holds yet
+function setGauge(s) {
+  $("gauge").dataset.s = s; $("gauge").textContent = s.toFixed(s < 10 ? 2 : 1) + " s"; $("gauge").classList.toggle("bad", s > 60);
+}
+function pickRun(run) {
+  if (raceFrame) stopRace();
+  document.querySelectorAll("#speed .run").forEach((x) => { x.classList.toggle("on", x === run); x.setAttribute("aria-pressed", x === run); });
+  showRun(run);
+}
+function showRun(run) {
+  setGauge(Number(run.dataset.s));
+  const s = Number(run.dataset.s);
+  $("gaugeText").textContent = `${run.querySelector("b").textContent}: ` + (run.classList.contains("over") ? "over the 60 s limit" : `about ${Math.round(60 / s)} times faster than the 60 s limit`);
+}
+
+// the recorded runs again, one recorded second per second: every bar grows with the clock and stops at its own time
+let raceFrame = 0;
+const RACE_NOTE = "Worst recorded run of each, on one scale. The dashed line is the 60-second limit.";
+function stopRace() {
+  cancelAnimationFrame(raceFrame); raceFrame = 0; $("race").textContent = "Replay at real speed"; $("raceNote").textContent = RACE_NOTE;
+  for (const run of document.querySelectorAll("#speed .run")) paintRun(run, Infinity);
+  const on = document.querySelector("#speed .run.on"); if (on) showRun(on);
+}
+function paintRun(run, now) {
+  const s = Number(run.dataset.s), bar = run.querySelector(".bar"), t = Math.min(now, s);
+  run.classList.toggle("going", now < s); run.classList.toggle("late", t > 60);
+  bar.style.width = now < s ? 100 * t / run.dataset.top + "%" : bar.dataset.full;
+  run.querySelector(".secs b").textContent = t.toFixed(s < 10 ? 2 : 1) + " s";
+}
+$("race").addEventListener("click", () => {
+  if (raceFrame) return stopRace();
+  const start = performance.now(), runs = [...document.querySelectorAll("#speed .run")];
+  $("race").textContent = "Stop"; $("raceNote").textContent = "Playing back the recorded times, second for second. Nothing is being measured now.";
+  $("gaugeText").textContent = "on the clock, all four recorded runs side by side";
+  const tick = () => {
+    const now = (performance.now() - start) / 1000;
+    for (const run of runs) paintRun(run, now);
+    setGauge(Math.min(now, Math.max(...runs.map((run) => Number(run.dataset.s)))));
+    if (runs.some((run) => run.classList.contains("going"))) raceFrame = requestAnimationFrame(tick); else stopRace();
+  };
+  tick();
+});
+
+// the claim map: dates across, units up, every held quarter plus the next one, which nobody holds yet
 const DAY = 864e5, iso = (t) => new Date(t).toISOString().slice(0, 10);
 const quarterStart = (q) => Date.UTC(Number(q.slice(0, 4)), 3 * (Number(q[5]) - 1), 1);
 const nextQuarter = (q) => q[5] === "4" ? `${Number(q.slice(0, 4)) + 1}Q1` : q.slice(0, 5) + (Number(q[5]) + 1);
-const tryLine = (dos) => ({ claim_id: "day", line_id: dos, beneficiary: "day" + dos, provider: "p1", dos, source: "practitioner", code: "Z4001", modifiers: "", units: $("dayUnits").value });
-let dayTimer = null, dayTurn = 0, dayList = [];
+const ROWS = 6;                                          // units shown on the map; the number box goes higher
+$("dayMap").dataset.rows = ROWS;
+const tryLine = (dos, units) => ({ claim_id: "day", line_id: dos, beneficiary: `day${dos}u${units}`, provider: "p1", dos, source: "practitioner", code: dayCode(), modifiers: "", units: String(units) });
+const dayCode = () => $("dayCode").value.trim().toUpperCase(), codeReady = () => /^[A-Z\d]\d{3}[A-Z\d]$/.test(dayCode());
+const SAMPLE_CODES = ["Z4001", "Z4002", "Z4003", "Z4004", "Z4005", "Z4006", "Z4007"];   // the made-up practitioner limits
+$("dayCodes").append(...SAMPLE_CODES.map((c) => el("option", { value: c })));
+let drawTurn = 0, dayTimer = null, dayTurn = 0, dayList = [];
 async function loadDay() {
   const r = await act(() => call("GET", "/releases"));
-  if (!r || !r.synthetic || !r.held.length) { $("day").hidden = true; return; }   // Z4001 exists in the made-up tables only
+  if (!r || !r.held.length) { $("day").hidden = true; return; }
+  if (!r.synthetic) clear($("dayCodes"));                  // real tables: start from the code of the latest line, or let one be typed
+  if (!$("dayCode").value) $("dayCode").value = r.synthetic ? "Z4005" : ((await act(() => call("GET", "/lines?limit=1")))?.lines[0]?.code || "");
   const held = [...new Set(r.held.map((x) => x.quarter))].sort();
   dayList = [...held.map((q) => ({ q, held: true })), { q: nextQuarter(held[held.length - 1]), held: false }];
   const first = quarterStart(held[0]), last = quarterStart(nextQuarter(dayList[dayList.length - 1].q)) - DAY, pick = $("dayPick");
@@ -139,39 +240,83 @@ async function loadDay() {
   drawQuarters(); dayChanged();
 }
 async function drawQuarters() {
-  const r = await act(() => call("POST", "/challenge", { lines: dayList.map((x) => tryLine(midQuarter(x.q))) }));
-  if (!r) return;
-  const box = clear($("dayQuarters"));
-  dayList.forEach((x, i) => {
-    const block = el("div", { class: "quarter" + (x.held ? "" : " empty"), "data-q": x.q }, el("b", {}, x.q), x.held ? outcome(r.rows[i].fast.disposition) : el("span", { class: "note" }, "not loaded yet"));
+  const ups = Array.from({ length: ROWS }, (_, i) => i + 1), turn = ++drawTurn, code = dayCode();
+  if (!codeReady()) return;
+  const r = await act(() => call("POST", "/challenge", { lines: dayList.flatMap((x) => ups.map((u) => tryLine(midQuarter(x.q), u))) }));
+  if (!r || turn !== drawTurn) return;                    // another code was typed meanwhile
+  const box = $("dayQuarters"), had = new Map([...box.children].map((b) => [b.dataset.q, b])), days = $("dayPick").max * 1 + 1;
+  box.replaceChildren(...dayList.map((x, i) => {
+    const says = r.rows.slice(i * ROWS, (i + 1) * ROWS).map((row) => row.fast.disposition), pays = says.findIndex((d) => d !== "PAY");
+    const block = had.get(x.q) || el("div", { class: "quarter", "data-q": x.q }, ...ups.map(() => el("i", {})), el("b", {}, x.q), el("span", {}));
+    block.classList.toggle("empty", !x.held); block.dataset.code = code; block.dataset.pays = pays < 0 ? ROWS : pays;
+    ups.forEach((u) => { block.children[ROWS - u].className = "cell " + says[u - 1] + (says[u - 1] === "DENY" && says[u - 2] !== "DENY" ? " edge" : ""); });    // top row first; an older block changes colour in place
+    block.lastChild.textContent = !x.held ? "not loaded yet" : pays < 0 ? `${ROWS} and more pay` : pays ? `up to ${pays} pay` : "none pays";
     block.style.flexGrow = (quarterStart(nextQuarter(x.q)) - quarterStart(x.q)) / DAY;
-    box.append(block);
-  });
+    return block;
+  }));
+  const months = clear($("dayMonths")), from = Date.parse($("dayPick").dataset.start);
+  for (let t = from; t < from + days * DAY;) {
+    const d = new Date(t), next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1), m = el("span", {}, d.toLocaleDateString("en-US", { timeZone: "UTC", month: "short" }));
+    m.style.flexGrow = (next - t) / DAY; months.append(m); t = next;
+  }
+  clear($("dayUnitsAxis")).append(...ups.map((u) => el("span", {}, ROWS + 1 - u === ROWS ? `${ROWS} units` : ROWS + 1 - u)));
   markQuarter();
 }
 const pickedDay = () => iso(Date.parse($("dayPick").dataset.start) + $("dayPick").value * DAY);
+const claimAt = () => ($("dayPick").value * 1 + .5) / ($("dayPick").max * 1 + 1);
 function markQuarter() {
   const d = pickedDay(), q = `${d.slice(0, 4)}Q${Math.ceil(Number(d.slice(5, 7)) / 3)}`;
   document.querySelectorAll("#dayQuarters .quarter").forEach((b) => b.classList.toggle("on", b.dataset.q === q));
+  const units = Math.min(ROWS, Math.max(1, $("dayUnits").value || 1)), slip = $("dayClaim"), at = claimAt();
+  slip.textContent = `${$("dayUnits").value} \u00d7 ${dayCode()}`;
+  slip.style.left = 100 * at + "%"; slip.style.bottom = 100 * (units - .5) / ROWS + "%"; slip.style.setProperty("--at", at);   // the slip stays inside; its pin marks the date
 }
 function dayChanged() {
   const d = pickedDay();
-  $("dayText").textContent = new Date(d).toLocaleDateString("en-US", { timeZone: "UTC", day: "numeric", month: "long", year: "numeric" });
+  $("dayText").textContent = `${d.slice(5, 7)}/${d.slice(8)}/${d.slice(0, 4)}`;
   $("dayPick").setAttribute("aria-valuetext", d); markQuarter();
   clearTimeout(dayTimer); dayTurn++;   // an answer on its way is for another date: drop it, and take the old one down now
-  delete $("dayResult").dataset.key; clear($("dayResult")).append(el("span", { class: "note" }, "Deciding\u2026"));
+  delete $("dayResult").dataset.key; $("dayCode").classList.toggle("odd", !codeReady());
+  if (!codeReady()) { clear($("dayResult")).append(el("div", { class: "note" }, "A code has five characters, like Z4005.")); return; }
+  clear($("dayResult")).append(el("span", { class: "wait" }, "\u2026"));
   dayTimer = setTimeout(async () => {
-    const turn = ++dayTurn, units = $("dayUnits").value, r = await act(() => call("POST", "/challenge", { lines: [tryLine(d)] }));
+    const turn = ++dayTurn, units = $("dayUnits").value, r = await act(() => call("POST", "/challenge", { lines: [tryLine(d, units)] }));
     if (!r || turn !== dayTurn) return;
     const { fast, agree } = r.rows[0], e = fast.edits[0], out = clear($("dayResult"));
-    out.append(outcome(fast.disposition), el("div", {}, e ? el("span", {}, el("code", {}, e.rule_id), `, ${version(e)}`) : fast.reason_code === "NO_QUARTER" ? "No table is held for this date yet." : "No edit fires: within the limit of this quarter's table."),
+    out.append(outcome(fast.disposition), el("div", {}, e ? el("span", {}, el("code", {}, e.rule_id), `, ${version(e)}`) : fast.reason_code === "NO_QUARTER" ? "No table is held for this date yet." : "No edit fires on this line."),
       el("div", { class: agree ? "note" : "bad" }, agree ? "Both engines agree" : "The two engines DISAGREE"));
     if (fast.reason_code === "NO_QUARTER") out.append(el("button", { onclick: () => show("releases") }, "Load this quarter while claims run"));
     out.dataset.key = `${d} ${units}`;
-  }, 120);
+  }, 80);
 }
 $("dayPick").addEventListener("input", dayChanged);
-$("dayUnits").addEventListener("input", () => { if ($("dayUnits").value) { drawQuarters(); dayChanged(); } });
+const setUnits = (n) => { $("dayUnits").value = Math.min(99, Math.max(1, n)); dayChanged(); };
+$("dayUnits").addEventListener("input", () => { if ($("dayUnits").value) dayChanged(); });
+$("dayCode").addEventListener("input", () => { drawQuarters(); dayChanged(); });
+$("dayCode").addEventListener("focus", () => $("dayCode").select());
+$("unitsLess").addEventListener("click", () => setUnits($("dayUnits").value - 1));
+$("unitsMore").addEventListener("click", () => setUnits($("dayUnits").value * 1 + 1));
+$("dayPick").addEventListener("keydown", (e) => {          // left and right move the date, up and down the units
+  const step = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+  if (step) { e.preventDefault(); setUnits($("dayUnits").value * 1 + step); }
+});
+let grip = [0, 0];                                         // where on the slip it was taken hold of
+function placeClaim(e) {
+  const area = $("dayMap").getBoundingClientRect(), within = (x, top) => Math.min(top, Math.max(0, Math.floor(x)));
+  const day = within((e.clientX - grip[0] - area.left) / area.width * ($("dayPick").max * 1 + 1), $("dayPick").max * 1);
+  const units = ROWS - within((e.clientY - grip[1] - area.top) / area.height * ROWS, ROWS - 1);
+  if (String(day) === $("dayPick").value && String(units) === $("dayUnits").value) return;
+  $("dayPick").value = day; setUnits(units);
+}
+$("dayMap").addEventListener("pointerdown", (e) => {
+  if (e.button) return;
+  $("dayMap").setPointerCapture(e.pointerId); $("dayStage").classList.add("held"); grip = [0, 0];
+  if (e.target !== $("dayClaim")) return placeClaim(e);
+  const area = $("dayMap").getBoundingClientRect(), slip = $("dayClaim").getBoundingClientRect();
+  grip = [e.clientX - area.left - claimAt() * area.width, e.clientY - slip.top - slip.height / 2];
+});
+$("dayMap").addEventListener("pointermove", (e) => { if ($("dayStage").classList.contains("held")) placeClaim(e); });
+for (const over of ["pointerup", "pointercancel"]) $("dayMap").addEventListener(over, () => $("dayStage").classList.remove("held"));
 
 // claims ------------------------------------------------------------------------
 const FIELDS = ["claim_id", "line_id", "beneficiary", "provider", "dos", "source", "code", "modifiers", "units"];
@@ -191,7 +336,7 @@ const EXAMPLES = [
   ["One claim, four service dates", (b) => ["2026-08-15", "2026-11-15", "2027-02-15", "2027-05-15"].map((d, i) => line(b, d, "Z4001", 3, "", i + 1))],
 ];
 for (const [label, make] of EXAMPLES) $("examples").append(el("button", { onclick: () => {
-  $("claimText").value = make("ex" + Date.now() % 1e8).join("\n"); drawGrid(); } }, label));   // a new patient each time, so days never mix
+  $("claimText").value = make("ex" + Date.now() % 1e8).join("\n"); drawGrid(); }, class: "chip" }, label));   // a new patient each time, so days never mix
 function editCard(e) {
   const main = ["kind", "rule_id", "quarter", "release", "rule_version", "reason", "sequence_id", "version"];
   const rest = Object.entries(e).filter(([k, v]) => !main.includes(k) && v !== null && v !== "");
@@ -202,6 +347,7 @@ function editCard(e) {
 }
 // The grid and the text are one list of lines: editing either updates the other.
 const GRID = [["beneficiary", "text"], ["dos", "date"], ["source", ["practitioner", "outpatient", "dme"]], ["code", "text"], ["modifiers", "text"], ["units", "text"]];
+const LABELS = { beneficiary: "Patient", dos: "Date of service", source: "Claim from", code: "Code", modifiers: "Modifiers", units: "Units" };
 const writeLines = (lines) => { $("claimText").value = lines.map((l) => FIELDS.map((f) => l[f]).join(",")).join("\n"); };
 function drawGrid() {
   const lines = parseLines($("claimText").value), body = clear($("claimGrid").tBodies[0]);
@@ -211,12 +357,25 @@ function drawGrid() {
       const input = Array.isArray(kind) ? el("select", {}, ...kind.map((k) => el("option", {}, k))) : el("input", { type: kind });
       input.dataset.f = f; input.setAttribute("aria-label", `${f}, line ${i + 1}`); input.value = l[f];
       if (input.value !== l[f]) { input.classList.add("odd"); input.title = `The text says "${l[f]}"`; }   // a bad date or source stays in the text
-      input.addEventListener("input", () => { const now = parseLines($("claimText").value); now[i][f] = input.value.trim(); writeLines(now); });
-      row.append(el("td", {}, input));
+      input.addEventListener("input", () => { const now = parseLines($("claimText").value); now[i][f] = input.value.trim(); writeLines(now); preview(); });
+      row.append(el("td", { "data-l": LABELS[f] }, input));
     }
-    row.append(el("td", {}, el("button", { "aria-label": `Remove line ${i + 1}`, onclick: () => { const now = parseLines($("claimText").value); now.splice(i, 1); writeLines(now); drawGrid(); } }, "Remove")));
+    row.append(el("td", { class: "verdict", "data-l": "Preview", "aria-live": "polite" }), el("td", {}, el("button", { class: "quiet", "aria-label": `Remove line ${i + 1}`, onclick: () => { const now = parseLines($("claimText").value); now.splice(i, 1); writeLines(now); drawGrid(); } }, "\u00d7")));
     body.append(row);
   });
+  preview();
+}
+// Every change is decided at once by both engines; an answer to an older version of the lines is dropped.
+let previewTimer = null, previewTurn = 0;
+function preview() {
+  const cells = [...document.querySelectorAll("#claimGrid .verdict")], lines = parseLines($("claimText").value), turn = ++previewTurn;
+  cells.forEach(clear); clearTimeout(previewTimer);
+  if (!me || !lines.length || lines.length > 200) return;                      // both engines take up to 200 lines
+  previewTimer = setTimeout(async () => {
+    const r = await call("POST", "/challenge", { lines }).catch(() => null);   // a half-typed line is not worth a message
+    if (!r || turn !== previewTurn) return;
+    cells.forEach((cell, i) => { const d = r.rows[i].fast; cell.append(outcome(d.disposition), ...d.edits.slice(0, 1).map((e) => el("code", { title: e.reason || "" }, e.rule_id))); });
+  }, 180);
 }
 $("claimText").addEventListener("input", drawGrid);
 $("addLine").addEventListener("click", () => {
@@ -237,10 +396,12 @@ $("sendClaims").addEventListener("click", async () => {
 async function loadLines() {
   const r = await act(() => call("GET", "/lines?limit=30"));
   if (!r) return;
+  if (!$("claimGrid").querySelector(".outcome")) preview();
   const body = clear($("lineTable").tBodies[0]);
+  if (!r.lines.length) body.append(el("tr", {}, el("td", { colspan: "7", class: "note" }, "No line has been stored yet. Pick an example above and press Decide.")));
   for (const l of r.lines) {
     const c = l.current || {};
-    body.append(el("tr", { class: "pick", onclick: () => trace(l.seq) },
+    body.append(pickRow({ "data-seq": l.seq }, () => openTrace(l.seq),
       el("td", {}, l.seq), el("td", {}, l.code), el("td", {}, l.dos), el("td", {}, l.units),
       el("td", {}, outcome(c.disposition || "?")),
       el("td", {}, ...(c.edits || []).map((e) => el("div", {}, el("code", {}, e.rule_id), " " + version(e)))), el("td", {}, c.reason || "")));
@@ -251,10 +412,13 @@ function kv(obj) {
   for (const [k, v] of Object.entries(obj)) if (v !== null && v !== "" && v !== undefined) box.append(el("div", {}, el("b", {}, k + ": "), typeof v === "object" ? pretty(v) : v));
   return box;
 }
+const markLine = (seq) => document.querySelectorAll("#lineTable tr.pick").forEach((row) => row.classList.toggle("on", row.dataset.seq === String(seq)));
+const openTrace = async (seq) => { await trace(seq); if (!$("trace").hidden) $("trace").scrollIntoView({ block: "nearest" }); };
+$("closeTrace").addEventListener("click", () => { $("trace").hidden = true; markLine(""); });
 async function trace(seq) {
   const r = await act(() => call("GET", "/results/" + seq));
   if (!r) return;
-  $("trace").hidden = false; $("traceSeq").textContent = seq; $("getCert").dataset.seq = seq;
+  $("trace").hidden = false; markLine(seq); $("traceSeq").textContent = seq; $("getCert").dataset.seq = seq;
   const body = clear($("traceBody"));
   const now = r.current;
   body.append(el("p", {}, "Outcome: ", outcome(now.disposition), now.reason ? " — " + now.reason : "",
@@ -278,6 +442,9 @@ $("getCert").addEventListener("click", async () => {
 });
 
 // rule studio --------------------------------------------------------------------
+for (const t of ["Deny Z4001 over 3 units on practitioner claims", "Review Z1001 with modifier 59", "Deny Z4001-Z4009 on outpatient claims from 2027-01-01"])
+  $("sayExamples").append(el("button", { class: "chip", onclick: () => { $("sentence").value = t; $("draftBtn").click(); } }, t));
+$("sentence").addEventListener("keydown", (e) => { if (e.key === "Enter") $("draftBtn").click(); });
 $("draftBtn").addEventListener("click", async () => {
   const r = await act(() => call("POST", "/rules/draft", { text: $("sentence").value }));
   if (!r) return;
@@ -347,7 +514,7 @@ async function loadRules() {
   if (!r) return;
   const body = clear($("ruleTable").tBodies[0]);
   for (const x of r) {
-    body.append(el("tr", { class: "pick", onclick: () => openRule(x.rule_id, x.version) },
+    body.append(pickRow({}, () => openRule(x.rule_id, x.version),
       el("td", {}, x.rule_id), el("td", {}, x.version), el("td", {}, el("span", { class: "tag" }, x.state)),
       el("td", {}, x.author), el("td", {}, x.approver || ""), el("td", {}, x.tested ? "yes" : "no"),
       el("td", {}, x.simulated ? "yes" : "no"), el("td", {}, x.description)));
@@ -369,9 +536,10 @@ async function openRule(id, version) {
     steps.append(el("li", { class: done ? "done" : "" }, label, el("span", { class: "note" }, done ? " done" : " to do")));
   $("editRule").disabled = !can("author");
   const actions = clear($("rdActions"));
-  const button = (label, role, fn) => { const b = el("button", { onclick: fn }, label); b.disabled = !can(role); actions.append(b); };
+  const next = !v.tested ? "Run generated tests" : !v.simulated ? "Simulate…" : !v.approver ? "Approve" : v.state !== "active" ? "Activate" : "";
+  const button = (label, role, fn) => { const b = el("button", { onclick: fn, class: label === next && v.state !== "retired" ? "primary" : "" }, label); b.disabled = !can(role); actions.append(b); };
   button("Check for conflicts", "author", async () => showFindings(await act(() => call("GET", base + "/check"))));
-  button("Run generated tests", "author", async () => showTests(await act(() => call("POST", base + "/test", {}))));
+  button("Run generated tests", "author", async () => { const r = await act(() => call("POST", base + "/test", {})); if (r) { await loadRules(); await openRule(id, version); showTests(r); } });
   button("Simulate…", "author", () => { $("simRule").value = id; $("simVer").value = version; show("sim"); });
   button("Approve", "approver", () => change(base + "/approve", "Approved", id, version));
   button("Shadow", "approver", () => change(base + "/shadow", "Now in shadow mode", id, version));
@@ -385,9 +553,10 @@ async function openRule(id, version) {
   $("diffA").value = h.versions.length > 1 ? h.versions[h.versions.length - 2].version : version; $("diffB").value = version;
   clear($("diffOut"));
   const hist = clear($("rdHistory"));
-  hist.append(kv({ state: v.state, author: v.author, approver: v.approver, says: v.description, citation: v.citation, body: v.body }));
+  hist.append(kv({ state: v.state, author: v.author, approver: v.approver, says: v.description, citation: v.citation }), el("details", {}, el("summary", {}, "The saved rule as JSON"), el("pre", {}, pretty(v.body))));
   hist.append(el("h3", {}, "Events"));
-  for (const e of h.events) hist.append(el("div", { class: "card" }, `v${e.version} ${e.at} ${e.actor}: ${e.event}`, e.detail && Object.keys(e.detail).length ? " " + JSON.stringify(e.detail) : ""));
+  for (const e of h.events) hist.append(el("div", { class: "event", title: e.detail && Object.keys(e.detail).length ? JSON.stringify(e.detail) : "" },
+    el("span", { class: "note" }, e.at.slice(0, 16).replace("T", " ")), ` version ${e.version} ${e.event.replaceAll("_", " ")}, ${e.actor}`));
 }
 $("diffGo").addEventListener("click", async () => {
   if (!picked) return;
@@ -474,10 +643,15 @@ async function drawBoard(r) {
   const waiting = await act(() => call("GET", "/incoming"));
   const sel = clear($("incoming"));
   for (const f of waiting ? waiting.folders : []) sel.append(el("option", { value: f.folder, "data-quarters": f.quarters.join(",") }, `${f.folder} (${f.quarters.join(", ")})`));
+  if (!$("liveOut").firstChild || $("liveOut").firstChild.className === "idle") clear($("liveOut")).append(el("div", { class: "idle" }, trays(heldQuarters, [])));
   const why = !r.synthetic ? "This runs on the made-up tables only." : !can("approver") ? "Loading a quarter needs the approver role."
     : !sel.options.length ? "No folder is waiting in the server's incoming area." : "";
   $("liveNote").textContent = why; $("liveRun").disabled = Boolean(why);
 }
+// one row per quarter, one column per batch, split by what the engine answered
+const trays = (quarters, batches) => el("div", {}, ...quarters.map((q) => el("div", { class: "tray", "data-q": q }, el("b", {}, q),
+  el("div", { class: "strip" }, ...batches.map((x) => el("span", { class: "slot" + (x.loading ? " loading" : "") }, ...["DENY", "PAY", "NOT_EVALUABLE"].filter((d) => x.by[q]?.[d]).map((d) => {
+    const part = el("i", { class: "fill " + d, "data-d": d }); part.style.flexGrow = x.by[q][d]; return part; })))))));
 const midQuarter = (q) => `${q.slice(0, 4)}-${String(3 * Number(q[5]) - 1).padStart(2, "0")}-15`;
 $("liveRun").addEventListener("click", async () => {
   const pick = $("incoming").selectedOptions[0], fresh = pick.dataset.quarters.split(",").find((q) => !heldQuarters.includes(q));
@@ -490,7 +664,9 @@ $("liveRun").addEventListener("click", async () => {
     const loading = phase === "during", t = performance.now();
     const r = await call("POST", "/claims/stream", { lines });
     n.sent += lines.length; n.answered += r.results.length; n.slowest = Math.max(n.slowest, performance.now() - t);
-    times.push({ ms: performance.now() - t, fresh: r.results[0].snapshot_id !== oldSnap, loading });
+    const by = {};                                       // this batch, by quarter and outcome
+    r.results.forEach((x, i) => { const q = quarters.find((k) => midQuarter(k) === lines[i].dos); (by[q] ||= {})[x.disposition] = (by[q][x.disposition] || 0) + 1; });
+    times.push({ ms: performance.now() - t, fresh: r.results[0].snapshot_id !== oldSnap, loading, by });
     if (loading && phase === "during") n.during += 1;
     r.results.forEach((x, i) => {
       ids.add(x.sequence_id);
@@ -506,9 +682,8 @@ $("liveRun").addEventListener("click", async () => {
     clear($("liveOut")).append(el("p", {}, el("b", {}, state)), el("div", { class: "stats" }, fig("sent", "Lines sent", n.sent), fig("answered", "Lines answered", n.answered),
       fig("lost", "Lost", n.sent - ids.size, n.sent !== ids.size), fig("duplicated", "Duplicated", n.answered - ids.size, n.answered !== ids.size),
       fig("during", "Batches answered while loading", n.during), fig("slowest", "Slowest answer, ms", n.slowest)),
-      timeline(),
-      el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Service date in"), el("th", {}, "Before the switch"), el("th", {}, "After the switch"))),
-        el("tbody", {}, ...quarters.map((q) => el("tr", {}, el("td", {}, q), el("td", {}, ...cell(q, "old")), el("td", {}, ...cell(q, "new")))))));
+      timeline(), el("details", {}, el("summary", {}, "The same counts as a table"), el("table", {}, el("thead", {}, el("tr", {}, el("th", {}, "Service date in"), el("th", {}, "Before the switch"), el("th", {}, "After the switch"))),
+        el("tbody", {}, ...quarters.map((q) => el("tr", {}, el("td", {}, q), el("td", {}, ...cell(q, "old")), el("td", {}, ...cell(q, "new"))))))));
   };
   const timeline = () => {
     const top = Math.max(...times.map((x) => x.ms)), tip = el("p", { class: "note" }, `Each bar is one batch; its height is the time to its answer, up to ${Math.round(top)} ms.`), bars = el("div", { class: "bars" });
@@ -518,8 +693,9 @@ $("liveRun").addEventListener("click", async () => {
       slot.addEventListener("pointerenter", () => { tip.textContent = `Batch ${i + 1}: answered in ${Math.round(x.ms)} ms, decided on the ${x.fresh ? "new" : "old"} tables${x.loading ? ", while the new quarter was loading" : ""}.`; });
       bars.append(slot);
     });
-    return el("div", {}, el("h3", {}, "Answers never stopped"), el("div", { class: "legend" }, el("span", {}, el("i", { class: "key old" }), "decided on the old tables"),
-      el("span", {}, el("i", { class: "key new" }), "decided on the new tables"), el("span", {}, el("i", { class: "key loading" }), `${fresh} loading`)), bars, tip);
+    return el("div", {}, el("h3", {}, "Every batch, by the quarter of its claims"), el("div", { class: "legend" }, el("span", {}, el("i", { class: "key PAY" }), "pays"), el("span", {}, el("i", { class: "key DENY" }), "denied"),
+      el("span", {}, el("i", { class: "key NOT_EVALUABLE" }), "no table held yet"), el("span", {}, el("i", { class: "key loading" }), `${fresh} loading`)), trays(quarters, times),
+      el("div", { class: "tray" }, el("b", {}, "Answer time"), bars), el("div", { class: "legend" }, el("span", {}, el("i", { class: "key old" }), "old tables"), el("span", {}, el("i", { class: "key new" }), "new tables")), tip);
   };
   const step = (when, d) => el("div", { class: "step" }, el("div", { class: "note" }, when), outcome(d.disposition),
     el("div", {}, d.edits.length ? d.edits.map((e) => `${e.rule_id}, ${e.quarter} release ${e.release}`).join("; ") : d.reason_code === "NO_QUARTER" ? "no table held for this date yet" : "no edit fired"));
@@ -726,3 +902,33 @@ $("dmStart").addEventListener("click", async () => {
   });
   say("Demo ready. Work down the list.", "good");
 });
+
+// quick menu: Ctrl K or Cmd K, then a screen, an example or a line number ------------------
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+$("goKey").textContent = MAC ? "\u2318 K" : "Ctrl K";
+let menuItems = [], menuAt = 0;
+function drawMenu() {
+  const typed = $("menuText").value.trim().toLowerCase(), all = [];
+  if (/^[1-9]\d*$/.test(typed)) all.push([`Line ${typed}: why it was decided`, () => { show("claims"); openTrace(typed); }]);
+  for (const b of document.querySelectorAll("#tabs button")) all.push([b.textContent, () => show(b.dataset.tab)]);
+  for (const b of $("examples").children) all.push(["Try: " + b.textContent, () => { show("claims"); b.click(); }]);
+  menuItems = all.filter(([label]) => label.toLowerCase().includes(typed)); menuAt = 0;
+  clear($("menuList")).append(...menuItems.map(([label], i) => el("div", { role: "option", id: "menu" + i, onclick: () => runMenu(i) }, label)));
+  if (!menuItems.length) $("menuList").append(el("p", { class: "note" }, "Nothing matches."));
+  markMenu();
+}
+function markMenu() {
+  [...$("menuList").children].forEach((x, i) => { x.setAttribute("aria-selected", i === menuAt); if (i === menuAt) x.scrollIntoView({ block: "nearest" }); });
+  $("menuText").setAttribute("aria-activedescendant", menuItems.length ? "menu" + menuAt : "");
+}
+const runMenu = (i) => { $("menu").close(); if (menuItems[i]) menuItems[i][1](); };
+function openMenu() { if (!me || $("menu").open) return; $("menuText").value = ""; $("menu").showModal(); drawMenu(); }
+$("goTo").addEventListener("click", openMenu);
+$("menuText").addEventListener("input", drawMenu);
+$("menuText").addEventListener("keydown", (e) => {
+  const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+  if (step && menuItems.length) { e.preventDefault(); menuAt = (menuAt + step + menuItems.length) % menuItems.length; markMenu(); }
+  if (e.key === "Enter") { e.preventDefault(); runMenu(menuAt); }
+});
+$("menu").addEventListener("click", (e) => { if (e.target === $("menu")) $("menu").close(); });
+addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); openMenu(); } });

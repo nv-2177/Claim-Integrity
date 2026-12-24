@@ -6,6 +6,7 @@ from LIMITATIONS.md.
 """
 from __future__ import annotations
 
+import csv
 import json
 import re
 from pathlib import Path
@@ -25,17 +26,29 @@ def _where(machine: dict | None) -> str:
     return f"{system}, {machine['physical_cores'] or machine['logical_cores']} cores, {machine['ram_gb']:.0f} GB"
 
 
+def disputed(root: Path) -> set[str]:
+    """Cases where a reviewer gave some line another outcome than the key, counted from the review files."""
+    reviews = sorted((root / "human review").glob("review_*.csv"))
+    if not reviews:
+        return set()
+    rows = lambda path: csv.DictReader(path.open(encoding="utf-8", newline=""))
+    key = {(r["case_id"], r["line_no"]): r["expected_disposition"] for r in rows(root / "gold_cases.csv")}
+    return {r["case_id"] for path in reviews for r in rows(path) if r["my_disposition"] != key[r["case_id"], r["line_no"]]}
+
+
 def _accuracy(root: Path) -> dict:
     saved = _read(root, "accuracy_results.json")
     if not saved:
         return {"headline": "not measured", "state": "missing", "evidence": ["Run python check.py --draft --json accuracy_results.json"],
                 "not_proven": "Nothing is measured yet."}
     sets = saved["sets"]
+    open_cases = len(disputed(root))
     return {"headline": f"precision {min(s['precision'] for s in sets.values()):.4f}, recall {min(s['recall'] for s in sets.values()):.4f}",
             "state": "measured" if saved["inputs"] == check.input_hashes(root) else "stale",
             "evidence": [f"Set {k}: {s['cases']} cases, {s['expected']} expected edits and outcomes, {s['missed_lines']} missed lines" for k, s in sets.items()]
             + ["Modifier exceptions and MUE indicators are scored separately (python check.py)"],
             "not_proven": f"The cases are made up, and {saved['unreviewed_lines']} of {saved['lines']:,} case lines have no human reviewer. "
+                          + (f"{open_cases} cases are disputed: a reviewer's answer differs from the key. " if open_cases else "") +
                           "Set B (real rows) runs only where the CMS files are."}
 
 
@@ -116,7 +129,21 @@ def _speed(root: Path) -> dict:
     return {"limit_s": 60, "runs": runs}
 
 
+def _data(root: Path) -> dict:
+    """The real CMS tables, from the counts DATA.md records. A table of a recorded quarter without a count is a gap."""
+    file = root / "DATA.md"
+    text = file.read_text(encoding="utf-8") if file.exists() else ""
+    counted = {(q, table, source): (int(rows.replace(",", "")), int(refused.replace(",", ""))) for q, table, source, rows, refused in
+               re.findall(r"^\| (\d{4}Q\d) (PTP|MUE) (\w+) \| \d+ \| [\d,]+ \| \d+ \| ([\d,]+) \| ([\d,]+) \|", text, re.M)}
+    bench = _read(root, "bench_real_results.json") or {"tables": {}, "lines": 0}
+    kinds = (("PTP", "PRA"), ("PTP", "OPH"), ("MUE", "PRA"), ("MUE", "OPH"), ("MUE", "DME"))
+    tables = [{"quarter": q, "table": table, "source": source, "rows": counted.get((q, table, source), (None,))[0],
+               "benchmarked": f"{q} {source} {table.lower()}" in bench["tables"]}
+              for q in sorted({k[0] for k in counted}) for table, source in kinds]
+    return {"tables": tables, "rows": sum(n for n, _ in counted.values()), "refused": sum(n for _, n in counted.values()), "claim_lines": bench["lines"]}
+
+
 def build(root: Path) -> dict:
     root = Path(root)
-    return {"speed": _speed(root), "criteria": [{"key": key, "name": name, "weight": weight, "tab": tab, "files": list(files), **make(root)}
+    return {"data": _data(root), "speed": _speed(root), "criteria": [{"key": key, "name": name, "weight": weight, "tab": tab, "files": list(files), **make(root)}
                          for key, name, weight, tab, make, files in CRITERIA]}

@@ -26,7 +26,7 @@ The line-by-line check of PS3.txt is at the end of this file.
 | Rule studio: generated boundary tests, old-vs-new simulation | rules.py, rulebook.py | test_rules.py (5 planted-bug mutations, simulation) | done |
 | Custom rules in both engines | engine_rules.py, reference.py | engine-vs-reference fuzz in test_rules.py | done |
 | API: claims, results, releases, activate, rollback, health, rules, audit | app.py | test_fixes.py, test_rules_api.py, test_auth.py | done; sign-in and roles (D-49); the claim feed needs PRECEPT_API_KEY or a signed-in user |
-| UI screens, laid out by PS3's five criteria | ui/, scorecard.py | test_ui.py, test_browser.py, test_frontend.py, test_scorecard.py | done: driven in headless Chromium |
+| UI screens, laid out by PS3's five criteria | ui/, scorecard.py | test_ui.py, test_browser.py, test_frontend.py, test_scorecard.py | done: driven in headless Chromium; the claim map is checked against sample_mue.csv |
 | Load a quarter nobody held while claims run | bench.py --new-quarter, app.py, ui/ | test_new_quarter.py, test_frontend.py | done on made-up data |
 | Whole-path and HTTP timing | bench.py --full-path, --api | test_bench_extra.py | done: 5.99 s; HTTP 75.9 s, over 60 s |
 | Deployment | Dockerfile, docker-entrypoint.sh, render.yaml | test_deploy.py, CI docker job | part: ready, not deployed |
@@ -34,7 +34,7 @@ The line-by-line check of PS3.txt is at the end of this file.
 | Proof: judge challenge, replay, quarter radar, rollback impact, break-it | proof.py, app.py, ui/ | test_proof.py, test_browser.py | done (D-51) |
 | Guided demo with reset, demo script, limitations page | ui/app.js, DEMO.md, LIMITATIONS.md | test_browser.py, test_ui.py | done |
 | Advisory insights (optional) | insights.py | | todo (P7) |
-| Release checks, coverage 90%+, Docker, docs | check.py, Dockerfile, README.md, AI_USE.md, .coveragerc | `coverage report` | done: 93% coverage; Docker image built and run; CI runs on GitHub; check.py fails until cases are reviewed and set B runs |
+| Release checks, coverage 90%+, Docker, docs | check.py, Dockerfile, README.md, AI_USE.md, .coveragerc | `coverage report` | done: 94% coverage; Docker image built and run; CI runs on GitHub; check.py fails until cases are reviewed and set B runs |
 
 ## Gaps and contradictions found in the brief
 
@@ -67,7 +67,7 @@ Lines are numbered as in PS3.txt. Met means built and run; where real data was r
 | 37-38 | Modifier bypass by indicator | Met on made-up and sample data; real E/M and modifier lists not checked against real files | engine.py, D-06 to D-13 |
 | 39-41 | Map DE-SynPUF dates to quarters, add synthetic fields, document both | **Part**: mapping and fields (claims.py, DATA.md) run on the real carrier samples; outpatient not run | claims.py, DATA.md |
 | 42-43 | MUE adjudication indicator | Met | D-18, D-28 |
-| 46-58 | Evaluation criteria | Accuracy: part (above). Throughput: met. Reload: met. Code quality: 462 tests pass, coverage 93%. Rule editor: met | |
+| 46-58 | Evaluation criteria | Accuracy: part (above). Throughput: met. Reload: met. Code quality: 475 tests pass, coverage 94%. Rule editor: met | |
 | 61-62 | Public or synthetic data only, no PHI | Met: every code in the repo is made up | |
 | 63-65 | Document sourcing and validation | Part: DATA.md documents sourcing, cleaning and validation and the real-data run; two quarters of MUE and the outpatient claim file are missing | DATA.md |
 | 66-67 | Reproducible README | Fresh clone passes on Linux with Python 3.14, following the README (454 tests, 0 skipped, service, new-quarter load, certificate). Docker is built and started by CI, not on this machine | README.md |

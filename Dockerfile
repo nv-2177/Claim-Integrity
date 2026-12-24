@@ -3,8 +3,9 @@ ENV PYTHONUNBUFFERED=1 PRECEPT_STORE=/data/store PRECEPT_INCOMING=/data/incoming
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY *.py *.csv *.json .coveragerc LIMITATIONS.md ./
+COPY *.py *.csv *.json .coveragerc LIMITATIONS.md DATA.md ./
 COPY ui ui
+COPY ["human review", "human review"]
 COPY docker-entrypoint.sh .
 RUN useradd -m precept && mkdir -p /data && chown precept /data
 USER precept
