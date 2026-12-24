@@ -53,19 +53,20 @@ class Ledger:
         with self._db() as db:
             return db.execute("SELECT COALESCE(MAX(seq), 0) FROM lines").fetchone()[0]
 
-    def seen(self, key: str):
+    def seen(self, key: str) -> tuple[str, str] | None:
+        """The hash of the lines sent with this key and the answer as it was sent, as JSON text."""
         with self._db() as db:
             row = db.execute("SELECT body_hash, response FROM batches WHERE key=?", (key,)).fetchone()
-        return (row["body_hash"], json.loads(row["response"])) if row else None
+        return (row["body_hash"], row["response"]) if row else None
 
     def lines_in_groups(self, keys: set[str]) -> list[dict]:
-        """Every earlier line that belongs to one of these same-day groups."""
+        """Every earlier line that belongs to one of these same-day groups, in sequence order. One index lookup
+        per group: a join against a temporary table made SQLite read every stored line for every batch."""
         with self._db() as db:
-            db.execute("CREATE TEMP TABLE wanted(gkey TEXT PRIMARY KEY)")
-            db.executemany("INSERT OR IGNORE INTO wanted VALUES(?)", [(k,) for k in keys])
-            rows = db.execute("SELECT l.* FROM lines l JOIN wanted w ON l.gkey = w.gkey ORDER BY l.seq").fetchall()
-            db.execute("DROP TABLE wanted")
-        return [dict(r) for r in rows]
+            db.execute("BEGIN")  # one view of the ledger for all the lookups
+            rows = [r for key in sorted(keys) for r in db.execute("SELECT * FROM lines WHERE gkey=?", (key,))]
+            db.execute("COMMIT")
+        return [dict(r) for r in sorted(rows, key=lambda r: r["seq"])]
 
     def latest(self, seqs: list[int]) -> dict[int, tuple[int, str, str]]:
         found: dict[int, tuple[int, str, str]] = {}
@@ -80,19 +81,18 @@ class Ledger:
                         found[r["seq"]] = (r["version"], r["disposition"], r["sig"])
         return found
 
-    def commit(self, key: str | None, digest: str, lines: list[dict], results: list[dict], response: dict) -> None:
-        """Write lines, result versions and the batch answer in one transaction."""
+    def commit(self, key: str | None, digest: str, lines: list[dict], results: list[tuple], response: str) -> None:
+        """Write lines, result versions and the batch answer in one transaction.
+        results holds (seq, version, disposition, signature, record as JSON text); response is JSON text."""
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE")
             try:
                 db.executemany(
                     f"INSERT INTO lines(seq, gkey, {', '.join(LINE_COLUMNS)}) VALUES(?, ?, {', '.join('?' * 9)})",
                     [(l["seq"], l["gkey"], *[l[c] for c in LINE_COLUMNS]) for l in lines])
-                db.executemany(
-                    "INSERT INTO results VALUES(?,?,?,?,?)",
-                    [(r["seq"], r["version"], r["disposition"], r["sig"], json.dumps(r["record"])) for r in results])
+                db.executemany("INSERT INTO results VALUES(?,?,?,?,?)", results)
                 if key:
-                    db.execute("INSERT INTO batches VALUES(?,?,?)", (key, digest, json.dumps(response)))
+                    db.execute("INSERT INTO batches VALUES(?,?,?)", (key, digest, response))
                 db.execute("COMMIT")
             except BaseException:
                 db.execute("ROLLBACK")

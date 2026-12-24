@@ -14,12 +14,12 @@
   "numpy": "2.4.6"
  },
  "includes": "JSON both ways, HTTP on localhost, validation, decisions, durable ledger, explanations; one client, one request at a time",
- "total_s": 75.94,
- "lines_per_second": 13169,
- "under_60_s": false,
+ "total_s": 47.87,
+ "lines_per_second": 20889,
+ "under_60_s": true,
  "request_ms": {
-  "median": 684.8,
-  "worst": 1000.5
+  "median": 403.7,
+  "worst": 481.6
  },
  "http_errors": 0,
  "lines_received_by_the_service": 1000000,
@@ -27,5 +27,5 @@
  "duplicated": 0,
  "adjustments": 13,
  "differences_from_direct_run": 0,
- "service_memory_mb": 638
+ "service_memory_mb": 600
 }

@@ -2,6 +2,7 @@
 person can approve, and a new made-up quarter is waiting to be loaded."""
 import os
 import re
+import shutil
 import signal
 import socket
 import subprocess
@@ -24,7 +25,7 @@ def start(tmp_path, **extra):
            "PRECEPT_INCOMING": str(tmp_path / "incoming"), "PRECEPT_API_KEY": KEY, "PRECEPT_SAMPLE": "1",
            "PRECEPT_ADMIN_USER": "judge", "PRECEPT_PASSWORD": "a long enough password",
            "PRECEPT_APPROVER_USER": "second", "PRECEPT_APPROVER_PASSWORD": "another long password", **extra}
-    proc = subprocess.Popen(["sh", "docker-entrypoint.sh"], cwd=HERE, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    proc = subprocess.Popen([shutil.which("sh"), "docker-entrypoint.sh"], cwd=HERE, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     client = httpx.Client(base_url=f"http://127.0.0.1:{port}", timeout=60, trust_env=False)
     for _ in range(150):
         if proc.poll() is not None:
@@ -69,6 +70,21 @@ def test_the_start_script_uses_the_platform_port_and_survives_a_restart(tmp_path
     proc, c = start(tmp_path)          # same disk: nothing is reset
     try:
         assert c.get("/health").json()["active_snapshot"] == active
+        token(c, "judge", "a long enough password")
+    finally:
+        stop(proc)
+
+
+@pytest.mark.parametrize("name", ["python3", "python"])
+def test_the_start_script_needs_only_one_of_the_two_python_names(tmp_path, name):
+    """macOS has python3 and no python; some images have it the other way round."""
+    only = tmp_path / "bin"
+    only.mkdir()
+    (only / name).write_text(f'#!{shutil.which("sh")}\nexec "{sys.executable}" "$@"\n')
+    (only / name).chmod(0o755)
+    proc, c = start(tmp_path, PATH=str(only))
+    try:
+        assert c.get("/health").json()["status"] == "ok"
         token(c, "judge", "a long enough password")
     finally:
         stop(proc)

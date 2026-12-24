@@ -5,7 +5,7 @@
 The sections below are the build log, written as the work went. Where they say real files were "not received" or a
 check was "not run", this section replaces them.
 
-- Tests: 485 pass, coverage 93% (`python -m coverage run -m pytest`, 90% gate). CI on GitHub Actions: 13 runs up to
+- Tests: 496 pass, coverage 93% (`python -m coverage run -m pytest`, 90% gate). CI on GitHub Actions: 13 runs up to
   3aac075, 10 passed; the 3 failures were each fixed by the next commit. The run on 3574be1 failed two tests, both
   reproduced and fixed: typing in the rule form right after Edit was overwritten when the saved version arrived, and a
   memory clean-up over old objects stalled the process (169 ms measured here, limit 100). The proofs now set aside the
@@ -157,3 +157,14 @@ Coverage 93% (bench.py included, 90% gate in `.coveragerc`). Fresh clone: 207 te
 - The live load shows a row per quarter and a column per batch, split by what the engine answered. The overview lists the real tables held and missing, read from DATA.md.
 - Fixed: refreshing the page signed the user out. A preview could be sent after sign-out.
 - The 27 cases where a reviewer and the key differ are listed side by side in `human review/DISPUTED.md`. No key and no answer was changed.
+
+## POST /claims/stream under 60 s (2026-12-24, made-up tables, 4-core Linux server)
+
+- Before: 67.1 s for 1,000,000 lines (75.9 s when first recorded). Timed inside the service, 400,000 lines: deciding 25%, the framework
+  walking the finished answer a second time 23%, ledger commit 15%, client 12%, reading and checking the request and hashing it 8%, explanations 0.1%.
+- Changed: each record becomes JSON once, and the ledger, the answer and a retry use that text. Earlier lines of a group are found by index:
+  the old query read the whole ledger for every batch, so it got slower as lines were stored.
+- After: 46.0, 47.3 and 47.9 s; 0 lost, 0 duplicated, 0 differences from a direct run. `bench.py` was not changed.
+- Same results: 63,120 lines sent through the old and the new code (late lines, invalid lines, odd text, retries) gave the same answers and the same ledger content.
+- `bench.py --new-quarter` run again on this server: PASS. Neither has been run on the laptop.
+- The start script and `test_deploy.py` work where only `python3` exists.

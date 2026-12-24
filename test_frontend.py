@@ -176,11 +176,28 @@ def test_the_speed_chart_shows_every_run_against_the_limit(page):
     expect(page.locator("#speed .run")).to_have_count(4)
     real = json.loads((HERE / "bench_real_results.json").read_text())
     assert float(page.get_attribute("#gauge", "data-s")) == max(real[k]["end_to_end_s"]["worst"] for k in ("cold", "warm"))   # the dial starts on the real tables
+    api = json.loads((HERE / "bench_api_results.json").read_text())["total_s"]
     page.click("#speed .run >> nth=3")
-    assert float(page.get_attribute("#gauge", "data-s")) == json.loads((HERE / "bench_api_results.json").read_text())["total_s"] and "over the 60 s limit" in page.inner_text("#gaugeText")
+    assert float(page.get_attribute("#gauge", "data-s")) == api
+    assert ("over the 60 s limit" in page.inner_text("#gaugeText")) is (api > 60) and "about 1 times" not in page.inner_text("#gaugeText")
+    expect(page.locator("#speed .run.over")).to_have_count(sum(float(r.get_attribute("data-s")) > 60 for r in page.locator("#speed .run").all()))
+
+
+@pytest.mark.parametrize("seconds, says", [(75.94, "over the 60 s limit"), (47.3, "under the 60 s limit"), (20.0, "about 3 times faster than the 60 s limit")])
+def test_a_run_is_called_over_or_under_the_limit_by_its_number(page, seconds, says):
+    """The saved runs may all be under the limit, so the web API run is given a time here."""
+    def changed(route):
+        reply = route.fetch()
+        card = reply.json()
+        card["speed"]["runs"][3]["seconds"] = seconds
+        route.fulfill(response=reply, json=card)
+    page.route("**/scorecard", changed)
+    sign_in(page, page.url_base, "ann")
+    page.click("#speed .run >> nth=3")
+    assert float(page.get_attribute("#gauge", "data-s")) == seconds and page.inner_text("#gaugeText").endswith(says)
     over = page.locator("#speed .run.over")
-    expect(over).to_have_count(1)
-    assert "over the 60 s limit" in over.inner_text()
+    expect(over).to_have_count(1 if seconds > 60 else 0)
+    assert seconds <= 60 or "over the 60 s limit" in over.inner_text()
 
 
 def test_claim_lines_are_edited_in_a_grid_and_the_text_follows(page):

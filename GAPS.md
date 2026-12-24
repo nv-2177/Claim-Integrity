@@ -21,7 +21,8 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [ ] TEAM  DE-SynPUF carrier 1A and 1B are the claim stream (dates, modifiers and units synthetic, D-30, D-31). **The outpatient file is missing**, so the stream has no outpatient claims; DME lines are 2% copies (D-32)
 
 - [x] DONE  Whole path timed: CSV in, table load, explanations, process start: 5.99 s worst of 3, made-up data, 4-core Linux server (bench_full_path_results.json)
-- [ ] TODO  **Through POST /claims/stream, one client: 75.9 s, over 60 s** on the same server (bench_api_results.json; 0 lost, 0 differences from a direct run). Rerun `python bench.py --api` on the laptop
+- [x] DONE  Through POST /claims/stream, one client: 47.9 s worst of 3 (46.0, 47.3, 47.9) on the same server; it was 67.1 s the same day before the fix, 75.9 s when first recorded (bench_api_results.json; 0 lost, 0 duplicated, 0 differences from a direct run)
+- [ ] TODO  Rerun `python bench.py --api` and `python bench.py --new-quarter` on the laptop: both were run on the Linux server only
 
 ## Hot reload and temporal correctness (20%)
 - [x] DONE  Quarter chosen by date of service; versions side by side
@@ -34,7 +35,7 @@ Status: DONE, TODO, TEAM (needs a person or files).
 - [ ] TEAM  The same with two real quarters (needs 2026Q4 MUE and OPH PTP f1, or a later quarter)
 
 ## Code quality and tests (15%)
-- [x] DONE  Judge failures 1-15 fixed; 485 tests pass, coverage 93% (2026-12-24)
+- [x] DONE  Judge failures 1-15 fixed; 496 tests pass, coverage 93% (2026-12-24)
 - [x] DONE  Coverage 92% overall, 90% gate in .coveragerc. CI green on the last three runs (gh run list). Mutation tests beyond the five planted bugs: mutate.py, test_mutation_gaps.py, test_mutate.py; seed 7: 123/123 killed after fixes, 5 justified equivalents listed; seed 99 before fixes: 88.8% (sampled, not exhaustive)
 - [x] DONE  Fresh clone passes on Linux with Python 3.14, following the README (454 tests, 0 skipped, service, new-quarter load, certificate). Docker is built and started by CI, not on this machine; check.py exits 1 until cases are reviewed and set B runs
 - [x] DONE  Pushed to origin/main; .coverage no longer tracked (git ls-files .coverage is empty)

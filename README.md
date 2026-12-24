@@ -51,9 +51,9 @@ What the clock covers, worst run of each (1,000,000 lines):
 | Real 2027Q1 tables | table load, Parquet in, decisions, results written | 1.62 s | Apple arm laptop, 10 cores |
 | Made-up tables | the same | 4.09 s | the same laptop |
 | `--full-path`, made-up | process start, table load, CSV in, decisions, one explanation per edit, results | 5.99 s | 4-core Linux server |
-| `--api`, made-up | JSON both ways, HTTP, validation, decisions, durable ledger, explanations; one client | **75.9 s, over 60 s** | 4-core Linux server |
+| `--api`, made-up | JSON both ways, HTTP, validation, decisions, durable ledger, explanations; one client | 47.9 s, worst of 3 | 4-core Linux server |
 
-The 60-second target is met by the engine on files, not by one client over HTTP.
+The 60-second target is met on files and, on this server, by one client over HTTP. The HTTP run has not been timed on the laptop.
 
 ## Run the service and the UI
 

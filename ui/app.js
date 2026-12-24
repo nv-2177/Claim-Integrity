@@ -183,7 +183,7 @@ function pickRun(run) {
 function showRun(run) {
   setGauge(Number(run.dataset.s));
   const s = Number(run.dataset.s);
-  $("gaugeText").textContent = `${run.querySelector("b").textContent}: ` + (run.classList.contains("over") ? "over the 60 s limit" : `about ${Math.round(60 / s)} times faster than the 60 s limit`);
+  $("gaugeText").textContent = `${run.querySelector("b").textContent}: ` + (run.classList.contains("over") ? "over the 60 s limit" : s > 30 ? "under the 60 s limit" : `about ${Math.round(60 / s)} times faster than the 60 s limit`);
 }
 
 // the recorded runs again, one recorded second per second: every bar grows with the clock and stops at its own time

@@ -28,8 +28,8 @@ The line-by-line check of PS3.txt is at the end of this file.
 | API: claims, results, releases, activate, rollback, health, rules, audit | app.py | test_fixes.py, test_rules_api.py, test_auth.py | done; sign-in and roles (D-49); the claim feed needs PRECEPT_API_KEY or a signed-in user |
 | UI screens, laid out by PS3's five criteria | ui/, scorecard.py | test_ui.py, test_browser.py, test_frontend.py, test_scorecard.py | done: driven in headless Chromium; the claim map is checked against sample_mue.csv |
 | Load a quarter nobody held while claims run | bench.py --new-quarter, app.py, ui/ | test_new_quarter.py, test_frontend.py | done on made-up data |
-| Whole-path and HTTP timing | bench.py --full-path, --api | test_bench_extra.py | done: 5.99 s; HTTP 75.9 s, over 60 s |
-| Deployment | Dockerfile, docker-entrypoint.sh, render.yaml | test_deploy.py, CI docker job | part: ready, not deployed |
+| Whole-path and HTTP timing | bench.py --full-path, --api | test_bench_extra.py | done: 5.99 s; HTTP 47.9 s worst of 3 |
+| Deployment | Dockerfile, docker-entrypoint.sh, render.yaml | test_deploy.py, CI docker job | done: a copy runs on Render on made-up data |
 | Proof: decision certificate and separate verifier | proof.py, verify.py | test_proof.py (one-byte-change and forgery tests) | done (D-50) |
 | Proof: judge challenge, replay, quarter radar, rollback impact, break-it | proof.py, app.py, ui/ | test_proof.py, test_browser.py | done (D-51) |
 | Guided demo with reset, demo script, limitations page | ui/app.js, DEMO.md, LIMITATIONS.md | test_browser.py, test_ui.py | done |
@@ -62,12 +62,12 @@ Lines are numbered as in PS3.txt. Met means built and run; where real data was r
 | 23-24 | Team-built test set, precision and recall | Part: sets A and C score 1.0000; **set B (36 real-row cases) scores 1.0 but is not hand checked; a sample of the cases is reviewed (55 signed, 27 disputed)** | check.py, gold_cases.csv |
 | 26-29 | Read CMS PTP and MUE files | **Part**: real PTP (2027Q1 PRA and OPH, 2026Q4 PRA) and MUE (2027Q1 PRA, OPH, DME) load. **MUE 2026Q4 and 2026Q4 OPH part f1 are missing** | ingest.py |
 | 30 | DE-SynPUF as the claim stream | **Part**: carrier samples 1A and 1B are the stream (1,000,000 lines run); **the outpatient file is missing** | claims.py |
-| 32 | 1M lines under 60 s | Met: real tables 1.62 s worst; made-up tables 4.09 s, 4.58 s with 500 rules (table load included, Parquet in). CSV in with explanations: 5.99 s on a 4-core server. **Through the web API: 75.9 s, over 60 s** | bench.py |
+| 32 | 1M lines under 60 s | Met: real tables 1.62 s worst; made-up tables 4.09 s, 4.58 s with 500 rules (table load included, Parquet in). CSV in with explanations: 5.99 s on a 4-core server. Through the web API: 47.9 s worst of 3 on that server | bench.py |
 | 33-34 | Q1 claim uses Q1 tables after Q3 is loaded | Met | test_engine.py, test_new_quarter.py, both reload proofs (0 wrong-quarter edits) |
 | 37-38 | Modifier bypass by indicator | Met on made-up and sample data; real E/M and modifier lists not checked against real files | engine.py, D-06 to D-13 |
 | 39-41 | Map DE-SynPUF dates to quarters, add synthetic fields, document both | **Part**: mapping and fields (claims.py, DATA.md) run on the real carrier samples; outpatient not run | claims.py, DATA.md |
 | 42-43 | MUE adjudication indicator | Met | D-18, D-28 |
-| 46-58 | Evaluation criteria | Accuracy: part (above). Throughput: met. Reload: met. Code quality: 485 tests pass, coverage 93%. Rule editor: met | |
+| 46-58 | Evaluation criteria | Accuracy: part (above). Throughput: met. Reload: met. Code quality: 496 tests pass, coverage 93%. Rule editor: met | |
 | 61-62 | Public or synthetic data only, no PHI | Met: every code in the repo is made up | |
 | 63-65 | Document sourcing and validation | Part: DATA.md documents sourcing, cleaning and validation and the real-data run; two quarters of MUE and the outpatient claim file are missing | DATA.md |
 | 66-67 | Reproducible README | Fresh clone passes on Linux with Python 3.14, following the README (454 tests, 0 skipped, service, new-quarter load, certificate). Docker is built and started by CI, not on this machine | README.md |

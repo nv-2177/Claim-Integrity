@@ -8,6 +8,7 @@ Run: PRECEPT_STORE=<dir> PRECEPT_INCOMING=<dir> python -m uvicorn app:create_app
 from __future__ import annotations
 
 import hmac
+import json
 import os
 import re
 import threading
@@ -16,7 +17,7 @@ from pathlib import Path
 import polars as pl
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -67,6 +68,7 @@ class NewRule(BaseModel):
     drafted_from: str = Field("", max_length=1000)
 
 
+as_json = json.JSONEncoder(separators=(",", ":")).encode
 LEAD_NOTICE = "A finding is a lead for review, not an accusation and not a payment decision."
 
 
@@ -176,8 +178,10 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
     def claims_stream(batch: Batch, idempotency_key: str | None = Header(None, min_length=1, max_length=128),
                       _: str = Depends(feed)):
         """Decide a batch. With an Idempotency-Key header a retry returns the stored answer
-        and adds nothing; without one, identical lines are separate lines (D-25)."""
-        raw = [line.model_dump() for line in batch.lines]
+        and adds nothing; without one, identical lines are separate lines (D-25).
+
+        Each record is turned into JSON once. The ledger, the answer and a retry all use that text."""
+        raw = [{**line.__dict__} for line in batch.lines]  # nine text fields; model_dump gives the same, slower
         digest = body_hash(raw)
         with lock:
             if idempotency_key:
@@ -185,7 +189,7 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
                 if seen:
                     if seen[0] != digest:
                         raise HTTPException(409, "this Idempotency-Key was used with different lines")
-                    return seen[1]
+                    return Response(seen[1], media_type="application/json")
             first = ledger.last_sequence() + 1
             frame = pl.DataFrame(raw, schema={c: pl.String for c in COLUMNS}).with_columns(
                 sequence_id=pl.int_range(first, first + len(raw), dtype=pl.Int64))
@@ -194,26 +198,25 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
             fired: dict[int, list] = {}
             for edit in edits.iter_rows(named=True):
                 fired.setdefault(edit["sequence_id"], []).append({**edit, "reason": explain(edit)})
-            rows, stored = [], []
+            stored, answers, adjustments = [], [], []
             for result in results.iter_rows(named=True):
                 seq = result["sequence_id"]
                 no_mue = result.pop("no_mue")
                 record = {**result, "reason_code": result["reason"], "edits": fired.get(seq, []),
                           "reason": REASONS.get(result["reason"]),
                           "notes": [f"no published MUE for {codes[seq]}"] if no_mue else []}
-                rows.append(record)
+                text = as_json(record)
+                (answers if seq >= first else adjustments).append(text)
                 version, disposition, sig = processor.pending[seq]
-                stored.append({"seq": seq, "version": version, "disposition": disposition, "sig": sig,
-                               "record": record})
+                stored.append((seq, version, disposition, sig, text))
             keys = group_keys(frame)
             new_lines = [{"seq": s, "gkey": group_key(a_, b_, c_, d_), **{c: line[c] for c in COLUMNS}}
                          for s, a_, b_, c_, d_, line in zip(
                              frame["sequence_id"].to_list(), keys["k_source"].to_list(), keys["k_beneficiary"].to_list(),
                              keys["k_provider"].to_list(), keys["k_day"].to_list(), raw)]
-            response = {"notice": LEAD_NOTICE, "results": [r for r in rows if r["sequence_id"] >= first],
-                        "adjustments": [r for r in rows if r["sequence_id"] < first]}
+            response = f'{{"notice":{as_json(LEAD_NOTICE)},"results":[{",".join(answers)}],"adjustments":[{",".join(adjustments)}]}}'
             ledger.commit(idempotency_key, digest, new_lines, stored, response)
-        return response
+        return Response(response, media_type="application/json")
 
     @app.get("/results/{sequence_id}")
     def result(sequence_id: int, _: str = Depends(feed)):
