@@ -61,7 +61,7 @@ setInterval(() => { if (!$("login").hidden && !matchMedia("(prefers-reduced-moti
 
 // sign in -----------------------------------------------------------------------
 function signOut() {
-  clearTimeout(dayTimer); clearTimeout(previewTimer); dayTurn++; previewTurn++;   // nothing is asked after signing out
+  clearTimeout(liveTimer); stopLoad(); clearTimeout(dayTimer); clearTimeout(previewTimer); dayTurn++; previewTurn++;   // nothing is asked after signing out
   token = null; me = null; sessionStorage.removeItem("precept-token");
   $("tabs").hidden = $("goTo").hidden = true; $("who").textContent = ""; $("menu").close();
   history.replaceState(null, "", location.pathname);
@@ -102,10 +102,13 @@ function stat(label, value, cls = "") { return el("div", { class: "card" }, el("
 async function loadCommand() {
   const c = await act(() => call("GET", "/command"));
   if (!c) return;
-  loadScorecard(); loadDay();
+  loadScorecard(); loadDay(); drawLive();
+  clear($("meta")).append(el("span", { class: "good" }, "Running"), el("span", {}, "Quarters: ", el("b", {}, c.snapshot.quarters.join(", "))), el("span", {}, "Data: ", el("b", {}, c.snapshot.synthetic ? "made-up" : "real CMS")),
+    el("span", {}, "Audit log: ", el("b", {}, c.audit.intact ? "intact" : "BROKEN")));
+  $("testLoad").hidden = !c.snapshot.synthetic; loadQuarters = c.snapshot.quarters;
   $("dataHere").textContent = c.snapshot.synthetic ? "This server decides on made-up tables." : "This server decides on real CMS tables.";
   const cards = clear($("ccCards"));
-  cards.append(stat("Lines received", c.lines_received),
+  cards.append(stat("Lines received", c.lines_received.toLocaleString("en-US")),
     stat("Active snapshot", c.snapshot.id + (c.snapshot.synthetic ? " (made-up data)" : "")),
     stat("Quarters held", c.snapshot.quarters.join(", ")),
     stat("Audit chain", c.audit.intact ? `intact, ${c.audit.entries} entries` : "BROKEN at " + c.audit.first_bad_seq, c.audit.intact ? "ok" : "bad"),
@@ -126,6 +129,147 @@ async function loadCommand() {
   const recent = clear($("ccRecent"));
   for (const e of c.audit.recent) recent.append(el("li", { title: e.at }, el("span", { class: "note" }, e.at.slice(5, 16).replace("T", " ")), ` ${e.action.replaceAll("_", " ")}, ${e.actor}`));
 }
+
+// the four views of the overview
+let view = "live";
+function showView(name) {
+  view = name;
+  document.querySelectorAll("#views button").forEach((b) => b.setAttribute("aria-selected", b.dataset.view === name));
+  document.querySelectorAll(".view").forEach((v) => (v.hidden = v.id !== "view-" + name));
+  if (name === "live" && live) drawCharts();             // drawn to the width it has now
+}
+document.querySelectorAll("#views button").forEach((b, i, all) => {
+  b.addEventListener("click", () => showView(b.dataset.view));
+  b.addEventListener("keydown", (e) => { const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (step) { const to = all[(i + step + all.length) % all.length]; to.focus(); showView(to.dataset.view); } });
+});
+
+// live charts: every point is a number the service measured about itself (meter.py)
+let live = null, liveTimer = null, hoverAt = null, loadQuarters = [], loadRun = 0;
+let range = 60;                                          // seconds shown
+const ms = (v) => v === 0 ? "0 ms" : v === null || v === undefined ? "none" : v < 10 ? v.toFixed(1) + " ms" : v < 1000 ? Math.round(v) + " ms" : (v / 1000).toFixed(1) + " s";
+const whole = (v) => Math.round(v).toLocaleString("en-US");
+const CHARTS = [
+  { id: "chTime", show: ms, series: [["p50_ms", "Typical", "blue"], ["p95_ms", "Slowest 5%", "amber"]], head: (d) => ms(d.totals.p50_ms), dots: true },
+  { id: "chLines", show: whole, series: [["lines", "Lines", "blue"], ["denied", "Denied", "red"]], head: (d) => whole(d.totals.lines) + " lines", fill: 0 },
+  { id: "chMemory", show: (v) => whole(v) + " MB", series: [["memory_mb", "Memory", "violet"]], head: (d) => last(d, "memory_mb", (v) => whole(v) + " MB") },
+  { id: "chCpu", show: (v) => whole(v) + "%", series: [["cpu", "Processor", "teal"]], head: (d) => last(d, "cpu", (v) => whole(v) + "%") }];
+const last = (d, key, show) => { const s = d.seconds.filter((x) => x[key] !== null).pop(); return s ? show(s[key]) : ""; };
+const ASKED = { "/claims/stream": "Decide and store claims", "/challenge": "Check lines with both engines", "/command": "Overview numbers", "/scorecard": "Judged criteria", "/releases": "Quarters: list or load", "/incoming": "Quarters waiting to load",
+  "/lines": "Recent lines", "/results/{sequence_id}": "One stored result", "/results/{sequence_id}/certificate": "Decision certificate", "/rules": "Rules: list or save", "/replay": "Decide a stored line again", "/auth/login": "Sign in", "/auth/me": "Who is signed in", "/auth/logout": "Sign out", "/audit": "Audit log", "/snapshots": "Snapshots" };
+const sv = (tag, attrs = {}, text = "") => { const n = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v); n.textContent = text; return n; };
+const roundUp = (v) => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 4, 5, 10].find((m) => m * p >= v) * p; };
+const clock = (t) => new Date(t * 1000).toLocaleTimeString("en-GB");
+async function drawLive() {
+  clearTimeout(liveTimer);
+  if (!me || $("command").hidden) return;
+  if (!document.hidden) {
+    const d = await call("GET", "/metrics?seconds=" + range).catch(() => null);
+    if (!me) return;
+    if (d) { live = d; $("kpiLive").textContent = d.totals.p50_ms === null ? "no requests" : ms(d.totals.p50_ms); if (view === "live") drawCharts(); }
+  }
+  clearTimeout(liveTimer); liveTimer = setTimeout(drawLive, 2000);
+}
+function drawCharts() {
+  for (const c of CHARTS) drawChart(c, live);
+  const body = clear($("endpointTable").tBodies[0]);
+  for (const e of live.endpoints) body.append(el("tr", {}, el("td", {}, ASKED[e.route] || (e.route.startsWith("/rules") ? "Work on a rule" : e.route.startsWith("/demo") ? "Demo" : e.route)), el("td", {}, el("code", {}, `${e.method} ${e.route}`)),
+    el("td", {}, ms(e.p50_ms)), el("td", {}, ms(e.p95_ms)), el("td", {}, ms(e.p99_ms)), el("td", {}, whole(e.count)), el("td", {}, whole(e.refused)), el("td", { class: e.errors ? "bad" : "" }, whole(e.errors))));
+  if ($("asNumbers").open) {
+    const rows = clear($("secondTable").tBodies[0]), or = (v, show) => v === null ? "" : show(v);
+    for (const s of [...live.seconds].reverse()) rows.append(el("tr", {}, el("td", {}, clock(s.t)), el("td", {}, s.requests), el("td", {}, or(s.p50_ms, ms)), el("td", {}, or(s.p95_ms, ms)), el("td", {}, s.lines), el("td", {}, s.denied), el("td", {}, or(s.memory_mb, (v) => v + " MB")), el("td", {}, or(s.cpu, (v) => v + "%"))));
+  }
+}
+$("asNumbers").addEventListener("toggle", () => { if (live) drawCharts(); });
+function drawChart(c, d) {
+  const box = $(c.id).querySelector(".plot"), W = box.clientWidth, H = 170, L = 48, B = 22, T = 8, R = 6, from = d.now - d.window_s;
+  if (!W) return;
+  $(c.id).querySelector("figcaption b").textContent = c.head(d);
+  // counts are 0 in a quiet second; an answer time or a memory reading that was not taken stays a gap
+  const at = new Map(d.seconds.map((s) => [s.t, s])), begins = d.now - d.running_s;
+  const value = (t, key) => { const v = at.get(t)?.[key]; return v ?? (c.fill !== undefined && t >= begins ? c.fill : null); };
+  const top = roundUp(Math.max(1, ...d.seconds.flatMap((s) => c.series.map(([k]) => s[k] ?? 0))) * 1.05);
+  const x = (t) => L + (t - from) / d.window_s * (W - L - R), y = (v) => T + (1 - v / top) * (H - T - B);
+  const svg = sv("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${$(c.id).querySelector("figcaption").textContent}, last ${d.window_s === 60 ? "minute" : "5 minutes"}` });
+  for (const share of [0, .25, .5, .75, 1]) {
+    svg.append(sv("line", { class: "grid", x1: L, x2: W - R, y1: y(top * share), y2: y(top * share) }));
+    if (share * 4 % 2 === 0) svg.append(sv("text", { x: L - 7, y: y(top * share) + 4, "text-anchor": "end" }, c.show(top * share)));
+  }
+  const unit = d.window_s / 5;                             // five steps of a minute, or of 12 seconds
+  for (const m of [5, 4, 3, 2, 1, 0]) if (W > 420 || m % 5 === 0) svg.append(sv("text", { x: x(d.now - m * unit), y: H - 5, "text-anchor": m === 5 ? "start" : m ? "middle" : "end" }, m ? (unit === 60 ? `${m} min ago` : `${m * unit} s ago`) : "now"));
+  let any = false;
+  for (const [key, , colour] of c.series) {
+    let path = "", open = false;
+    for (let t = from + 1; t <= d.now; t++) {
+      const v = value(t, key);
+      if (v === null) { if (!c.dots) open = false; continue; }
+      any = true; path += `${open ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`; open = !c.dots || at.get(t + 1)?.[key] != null;
+      if (c.dots) svg.append(sv("circle", { class: "dot " + colour, cx: x(t), cy: y(v), r: 2.5 }));
+    }
+    svg.append(sv("path", { class: "line " + colour, d: path || "M0 0" }));
+  }
+  if (!any) svg.append(sv("text", { x: (L + W) / 2, y: H / 2, "text-anchor": "middle" }, "Nothing measured yet"));
+  const old = box.querySelector("svg");
+  if (old) old.replaceWith(svg); else box.append(svg);
+  if (!box.querySelector(".tip")) box.append(el("div", { class: "tip", hidden: "" }));
+  if (c.series.length > 1 && !$(c.id).querySelector(".legend")) $(c.id).append(el("div", { class: "legend" }, ...c.series.map(([, name, colour]) => el("span", {}, el("i", { class: "key " + colour }), name))));
+  c.point = { x, y, value, L, W, R, H, T, B, from, svg, tip: box.querySelector(".tip") };
+  drawHover(c);
+}
+document.querySelectorAll("#range button").forEach((b) => b.addEventListener("click", () => {
+  range = Number(b.dataset.s); hoverAt = null; document.querySelectorAll("#range button").forEach((x) => x.setAttribute("aria-pressed", x === b)); drawLive();
+}));
+// one line through all four charts, and what each measured at that second
+function drawHover(c) {
+  const p = c.point;
+  if (!p) return;
+  p.svg.querySelectorAll(".hover").forEach((n) => n.remove());
+  if (hoverAt === null || hoverAt <= p.from) { p.tip.hidden = true; return; }
+  p.svg.append(sv("line", { class: "hover", x1: p.x(hoverAt), x2: p.x(hoverAt), y1: p.T, y2: p.H - p.B }));
+  const rows = c.series.map(([key, name, colour]) => { const v = p.value(hoverAt, key);
+    if (v !== null) p.svg.append(sv("circle", { class: "hover mark " + colour, cx: p.x(hoverAt), cy: p.y(v), r: 4 }));
+    return el("div", {}, el("i", { class: "key " + colour }), name + " ", el("b", {}, v === null ? (c.dots ? "no request" : "not measured") : c.show(v))); });
+  clear(p.tip).append(el("div", { class: "note" }, clock(hoverAt)), ...rows); p.tip.hidden = false; p.tip.dataset.t = hoverAt;
+  const right = p.x(hoverAt) > p.W / 2;
+  p.tip.style.left = right ? "auto" : p.x(hoverAt) + 10 + "px"; p.tip.style.right = right ? p.W - p.x(hoverAt) + 10 + "px" : "auto";
+}
+for (const c of CHARTS) {
+  const box = $(c.id).querySelector(".plot");
+  box.addEventListener("pointermove", (e) => {
+    if (!c.point) return;
+    const share = (e.clientX - box.getBoundingClientRect().left - c.point.L) / (c.point.W - c.point.L - c.point.R);
+    let t = c.point.from + Math.round(Math.min(1, Math.max(0, share)) * live.window_s);
+    // answer times exist only for seconds with a request: take the nearest one close by
+    if (c.dots && c.point.value(t, "p50_ms") === null) { const near = live.seconds.filter((s) => s.p50_ms !== null && Math.abs(s.t - t) <= live.window_s / 30).sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0]; if (near) t = near.t; }
+    hoverAt = Math.max(c.point.from + 1, t); CHARTS.forEach(drawHover);
+  });
+  box.addEventListener("pointerleave", () => { hoverAt = null; CHARTS.forEach(drawHover); });
+}
+addEventListener("resize", () => { if (live && view === "live" && !$("command").hidden) drawCharts(); });
+
+showView(view);
+
+// made-up claims through the normal claim address, so the charts have something to show
+function stopLoad() { loadRun++; $("testLoad").textContent = "Run a 15-second test"; }
+$("testLoad").addEventListener("click", async () => {
+  if ($("testLoad").textContent.startsWith("Stop")) { stopLoad(); return; }
+  showView("live");
+  const run = ++loadRun, start = performance.now(), codes = ["Z4001", "Z4005", "Z1001", "Z1002", "Z1003", "Z1004"], name = "test" + Date.now() % 1e8;
+  let sent = 0, answered = 0, batch = 0;
+  while (run === loadRun && performance.now() - start < 15000) {
+    $("testLoad").textContent = `Stop (${Math.ceil(15 - (performance.now() - start) / 1000)} s left)`;
+    const size = 40 + 20 * (batch % 5);
+    const lines = Array.from({ length: size }, (_, i) => ({ claim_id: name, line_id: `${batch}-${i}`, beneficiary: `${name}-${batch}-${i >> 1}`, provider: "p1", dos: midQuarter(loadQuarters[i % loadQuarters.length]), source: "practitioner", code: codes[i % codes.length], modifiers: "", units: String(1 + (i >> 2) % 4) }));
+    const r = await act(() => call("POST", "/claims/stream", { lines }));
+    if (!r) break;
+    sent += size; answered += r.results.length; batch += 1;
+    if (run === loadRun) $("loadNote").textContent = `Test running: ${whole(answered)} made-up lines decided and stored.`;
+    await new Promise((f) => setTimeout(f, 120));
+  }
+  if (!me) return;
+  if (run === loadRun) stopLoad();
+  $("loadNote").textContent = `Test finished: ${whole(sent)} made-up lines sent, ${whole(answered)} answered. They are stored like any other line.`;
+  loadCommand();
+});
 
 // which real tables were loaded and run, and which are missing: the counts recorded in DATA.md
 const SHEET_SOURCES = { PRA: "practitioner", OPH: "hospital outpatient", DME: "medical equipment" };
@@ -162,6 +306,8 @@ async function loadScorecard() {
   }
   if (chart.firstChild) pickRun(chart.firstChild);
   drawData(r.data);
+  const real = r.speed.runs[0]; $("kpiSpeed").textContent = real ? real.seconds.toFixed(2) + " s" : "not measured";
+  $("kpiScore").textContent = `${r.criteria.filter((c) => c.state === "measured").length} of ${r.criteria.length}`;
   const box = clear($("scCards"));
   for (const c of r.criteria) box.append(el("article", { class: "criterion", "data-key": c.key },
     el("div", { class: "weight" }, c.weight + "%"),
@@ -169,7 +315,7 @@ async function loadScorecard() {
       el("p", { class: "headline" + (c.state === "measured" ? "" : " warn") }, c.headline + (c.state === "stale" ? " (stale: made from other cases)" : "")),
       el("details", {}, el("summary", {}, "Evidence"), el("ul", {}, ...c.evidence.map((x) => el("li", {}, x))), el("p", { class: "note" }, "Source: " + c.files.join(", ")))),
     el("p", { class: "open" }, el("b", {}, "Not proven: "), c.not_proven),
-    c.tab === "command" ? "" : el("button", { onclick: () => show(c.tab) }, "Open")));
+    c.tab === "command" ? el("button", { onclick: () => showView("speed") }, "Open") : el("button", { onclick: () => show(c.tab) }, "Open")));
 }
 
 function setGauge(s) {
@@ -288,6 +434,8 @@ function dayChanged() {
   dayTimer = setTimeout(async () => {
     const turn = ++dayTurn, units = $("dayUnits").value, r = await act(() => call("POST", "/challenge", { lines: [tryLine(d, units)] }));
     if (!r || turn !== dayTurn) return;
+    $("kpiClaim").textContent = r.rows[0].fast.reason_code === "NO_QUARTER" ? "NO TABLE" : r.rows[0].fast.disposition;
+    $("kpiClaimText").textContent = `${$("dayUnits").value} × ${dayCode()} on ${$("dayText").textContent}`;
     const { fast, agree } = r.rows[0], e = fast.edits[0], out = clear($("dayResult")), q = quarterOf(d), folder = folderWith(q);
     if (fast.reason_code === "NO_QUARTER" && agree) {     // say it in words: the engine's own name is NOT_EVALUABLE
       out.append(el("span", { class: "outcome NOT_EVALUABLE" }, "NO TABLE"), el("div", {}, `${q} is not loaded, so there is no decision; no other quarter is used instead.`),

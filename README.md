@@ -90,7 +90,8 @@ a minute before showing it. Six wrong passwords lock a name for five minutes, an
 
 ## What is on the screens
 
-Overview (drag a claim across dates and units: each quarter is its own sheet, solid red is what both engines deny; the recorded benchmark times against the 60-second limit, replayed at real speed; which real CMS tables were loaded and which are missing; **the five judged criteria**, each with its measured value, source file and what is not proven) ·
+Overview, in four views: **Live service** (answer time, claim lines per second, memory and processor, measured by the service about itself; a 15-second test sends made-up claims so the charts move) ·
+**Try a claim** (drag a claim across dates and units: each quarter is its own column, green is paid, red is what both engines deny) · **Speed test** (the recorded benchmark times against the 60-second limit, replayed at real speed; which real CMS tables were loaded and which are missing) · **Judged criteria** (each with its measured value, source file and what is not proven) ·
 Claims (change a line and see the answer at once, send lines, trace every edit, download a **decision certificate**) · Quarters (every quarter side by side,
 **load a new quarter while claims run**, roll back and see **which results the bad release affected**) · Rules (plain-language
 draft or form, said back in words, conflict check, generated tests, approval, shadow, activate, rollback) · Simulator · Audit log (chain, stored decisions) · Proof (**judge challenge**: both

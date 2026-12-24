@@ -32,10 +32,10 @@
 
 <main id="login">
   <div class="art" aria-hidden="true">
+    <p>The same claim, decided on two dates</p>
     <div class="paper">
       <div class="form"><div class="box"><i>Date of service</i><b id="artDate"></b></div><div class="box"><i>Procedure code</i><b>Z4005</b></div><div class="box"><i>Units</i><b>3</b></div></div>
       <div class="form two"><div class="box"><i>Table in force</i><b id="artQuarter"></b></div><div class="box"><i>Units allowed</i><b id="artLimit"></b></div></div>
-      <div class="lines"></div>
       <span id="artStamp" class="stamp"></span>
     </div>
   </div>
@@ -52,8 +52,45 @@
 </main>
 
 <main id="command" class="tab" hidden>
+  <div class="head top"><div><h2>Overview</h2><p id="meta" class="meta"></p></div>
+    <div class="row"><button id="testLoad" class="primary">Run a 15-second test</button><button id="ccRefresh">Refresh</button></div></div>
+  <div id="views" class="views" role="tablist" aria-label="Overview">
+    <button role="tab" data-view="live" aria-controls="view-live">Live service <b id="kpiLive"></b><small>typical answer time</small></button>
+    <button role="tab" data-view="claim" aria-controls="view-claim">Try a claim <b id="kpiClaim"></b><small id="kpiClaimText"></small></button>
+    <button role="tab" data-view="speed" aria-controls="view-speed">Speed test <b id="kpiSpeed"></b><small>engine, 1,000,000 lines, limit 60 s</small></button>
+    <button role="tab" data-view="score" aria-controls="view-score">Judged criteria <b id="kpiScore"></b><small>have a measured result</small></button>
+  </div>
+
+  <div id="view-live" class="view" role="tabpanel">
+    <div class="head"><p id="loadNote" class="note" aria-live="polite">Press Run a 15-second test to send made-up claims and watch the charts move.</p>
+      <div id="range" class="row" role="group" aria-label="Time shown"><button data-s="60" aria-pressed="true">Last minute</button><button data-s="300" aria-pressed="false">5 minutes</button></div></div>
+    <div class="charts">
+      <figure class="chart" id="chTime"><figcaption>Answer time <b></b></figcaption><p class="note">How long a request takes. Lower is better.</p><div class="plot"></div></figure>
+      <figure class="chart" id="chLines"><figcaption>Claim lines per second <b></b></figcaption><p class="note">All lines decided, and how many of them were denied.</p><div class="plot"></div></figure>
+      <figure class="chart" id="chMemory"><figcaption>Memory <b></b></figcaption><p class="note">What this service uses now.</p><div class="plot"></div></figure>
+      <figure class="chart" id="chCpu"><figcaption>Processor <b></b></figcaption><p class="note">100% is one processor core fully busy.</p><div class="plot"></div></figure>
+    </div>
+    <section>
+      <h2>Answer time by request</h2>
+      <div class="scroll"><table id="endpointTable"><thead><tr><th>What was asked</th><th>Address</th><th>Typical</th><th>Slowest 5%</th><th>Slowest 1%</th><th>Count</th><th>Refused</th><th>Errors</th></tr></thead><tbody></tbody></table></div>
+      <p class="note">Measured by this service since it started. Page files, health checks and these charts are not counted.</p>
+      <details id="asNumbers"><summary>The charts as numbers</summary><div class="scroll tall"><table id="secondTable"><thead><tr><th>Time</th><th>Requests</th><th>Typical</th><th>Slowest 5%</th><th>Lines</th><th>Denied</th><th>Memory</th><th>Processor</th></tr></thead><tbody></tbody></table></div></details>
+    </section>
+    <section>
+      <h2>Stored so far</h2>
+      <div id="ccCards" class="stats"></div>
+      <h3>Lines by outcome</h3><div id="ccOutcomes"></div>
+    </section>
+    <div class="split">
+      <section><h2>Edits that fired most</h2><table id="ccEdits"><thead><tr><th>Rule</th><th>Kind</th><th>Lines</th></tr></thead><tbody></tbody></table></section>
+      <section><h2>Recent changes</h2><ul id="ccRecent"></ul><h3>Waiting for a second person</h3><ul id="ccWaiting"></ul></section>
+    </div>
+  </div>
+
+  <div id="view-claim" class="view" role="tabpanel" hidden>
   <section id="day" class="hero" hidden>
-    <h2>Drag the claim to another date. The table changes, and so can the answer.</h2>
+    <h2>Drag the claim to another date and see if it is still paid</h2>
+    <p class="note">Each column is one quarter with its own table. Green is paid, red is denied. Higher means more units.</p>
     <div class="form claim">
       <div class="box"><i>Date of service</i><output id="dayText" for="dayPick"></output></div>
       <label class="box"><i>Procedure code</i><input id="dayCode" list="dayCodes" maxlength="5" autocomplete="off" spellcheck="false" aria-label="Procedure code, practitioner claims"></label><datalist id="dayCodes"></datalist>
@@ -64,8 +101,11 @@
       <div id="dayMap"><div id="dayQuarters"></div><div id="dayUnitsAxis" aria-hidden="true"></div><div id="dayClaim"></div></div>
       <div class="axis"><div id="dayMonths" aria-hidden="true"></div><input id="dayPick" type="range" min="0" value="0" aria-label="Date of service"></div>
     </div>
-    <p class="note">Up is more units, right is a later date, red is denied. Every square is an answer from both engines, asked just now. Trying dates stores nothing.</p>
+    <p class="note">Every square is an answer from both engines, asked just now. Trying dates stores nothing.</p>
   </section>
+  </div>
+
+  <div id="view-speed" class="view" role="tabpanel" hidden>
   <section>
     <div class="head"><h2>One million lines, 60 seconds allowed</h2><button id="race">Replay at real speed</button></div>
     <div class="dash">
@@ -79,21 +119,15 @@
     <div class="scroll"><table id="dataTable" class="sheet"><thead></thead><tbody></tbody></table></div>
     <p id="dataNote" class="note"><span id="dataClaims"></span> <b id="dataHere"></b></p>
   </section>
+  </div>
+
+  <div id="view-score" class="view" role="tabpanel" hidden>
   <section>
     <h2>The five judged criteria</h2>
+    <p class="note">Each number is read from a saved result file. What is not proven is said next to it.</p>
     <div id="scCards"></div>
   </section>
-  <section>
-    <div class="head"><h2>This service now</h2><button id="ccRefresh">Refresh</button></div>
-    <div id="ccCards" class="stats"></div>
-    <h3>Lines by outcome</h3><div id="ccOutcomes"></div>
-    <h3>Edits that fired most</h3>
-    <table id="ccEdits"><thead><tr><th>Rule</th><th>Kind</th><th>Lines</th></tr></thead><tbody></tbody></table>
-    <div class="split">
-      <div><h3>Waiting for a second person</h3><ul id="ccWaiting"></ul></div>
-      <div><h3>Recent changes</h3><ul id="ccRecent"></ul></div>
-    </div>
-  </section>
+  </div>
 </main>
 
 <main id="claims" class="tab" hidden>
@@ -193,7 +227,7 @@
 </main>
 
 <main id="releases" class="tab" hidden>
-  <section class="tint">
+  <section>
     <h2>Load a new quarter while claims run</h2>
     <p>Made-up claims stream without a break. The new tables load in the middle. Every answer is counted.</p>
     <div class="row"><label>Waiting to be loaded <select id="incoming"></select></label>

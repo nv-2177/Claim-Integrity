@@ -173,3 +173,10 @@ Coverage 93% (bench.py included, 90% gate in `.coveragerc`). Fresh clone: 207 te
 
 - The page says NO TABLE and why, and offers a load only when that quarter is waiting. Its name was white on pale; fixed. A gap between held quarters is shown as a gap.
 - The start script leaves three made-up quarters to load (2027Q2, 2027Q3, 2027Q4), each with a visible limit change. All three were loaded one after another in a browser: 0 lost, 0 duplicated.
+
+## Dashboard frontend (2026-12-24, made-up data)
+
+- Replaces the claim-form look: one plain font, 14 px text, nothing above 28 px or below 12 px (tested on desktop and phone), white panels. Red means denied or over a limit, green means paid.
+- The overview has four views. The first shows live charts from `GET /metrics` (`meter.py`): numbers the service measured about itself, kept in memory for five minutes, no claim content, sign-in needed.
+- "Run a 15-second test" sends made-up lines through `POST /claims/stream`; it is hidden when real tables are loaded.
+- 1,000,000 lines through the API with the measuring in place, one run on a 4-core server: 38.2 s, 0 lost, 0 duplicated, 0 differences. The published figure stays the slower 47.9 s.

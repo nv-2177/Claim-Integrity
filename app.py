@@ -7,14 +7,18 @@ Run: PRECEPT_STORE=<dir> PRECEPT_INCOMING=<dir> python -m uvicorn app:create_app
 """
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import os
 import re
 import threading
+import time
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import polars as pl
+import psutil
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
@@ -31,6 +35,7 @@ import stream
 from rulebook import RuleBook, RuleBookError
 from engine import COLUMNS, REASONS, explain
 from stream import group_keys
+from meter import WINDOW, Meter
 from ledger import Ledger, body_hash, group_key
 from store import Store, StoreError
 
@@ -100,7 +105,22 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
     ledger = Ledger(store.root / "claims.db")
     processor = stream.DurableProcessor(ledger)
     lock = threading.Lock()
-    app = FastAPI(title="PRECEPT")
+    meter = Meter()
+
+    @asynccontextmanager
+    async def running(_):
+        """Memory and CPU of this process, once a second, while the service runs."""
+        async def watch():
+            process = psutil.Process()
+            process.cpu_percent()
+            while True:
+                meter.sample(process.memory_info().rss / 2 ** 20, process.cpu_percent())
+                await asyncio.sleep(1)
+        task = asyncio.create_task(watch())
+        yield
+        task.cancel()
+
+    app = FastAPI(title="PRECEPT", lifespan=running)
 
     proof = proofs.Proof(store, ledger, live)
     breaker = proofs.BreakIt(store.root.parent / (store.root.name + "-demo"), Path(__file__).parent)
@@ -142,7 +162,14 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
 
     @app.middleware("http")
     async def headers(request, call_next):
-        reply = await call_next(request)
+        start, status, path = time.perf_counter(), 500, request.url.path
+        try:
+            reply = await call_next(request)
+            status = reply.status_code
+        finally:
+            if path not in ("/health", "/metrics", "/") and not path.startswith("/ui"):  # not traffic: checks, page files, the charts themselves
+                route = getattr(request.scope.get("route"), "path", "unknown address")
+                meter.record(request.method, route, status, time.perf_counter() - start)
         reply.headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none'; base-uri 'none'"
         reply.headers["X-Content-Type-Options"] = "nosniff"
         reply.headers["Cache-Control"] = "no-store"
@@ -173,6 +200,11 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
     @app.get("/health")
     def health():
         return {"status": "ok", "active_snapshot": live.engine.snapshot_id, "lines_received": ledger.last_sequence()}
+
+    @app.get("/metrics")
+    def metrics(seconds: int = Query(WINDOW, ge=1, le=WINDOW), _: str = Depends(need(*ANY))):
+        """What this service measured about itself in the last minutes. No claim content."""
+        return meter.report(seconds)
 
     @app.post("/claims/stream")
     def claims_stream(batch: Batch, idempotency_key: str | None = Header(None, min_length=1, max_length=128),
@@ -216,6 +248,7 @@ def create_app(store_dir: str | None = None, incoming: str | None = None) -> Fas
                              keys["k_provider"].to_list(), keys["k_day"].to_list(), raw)]
             response = f'{{"notice":{as_json(LEAD_NOTICE)},"results":[{",".join(answers)}],"adjustments":[{",".join(adjustments)}]}}'
             ledger.commit(idempotency_key, digest, new_lines, stored, response)
+            meter.lines(len(raw), sum(seq >= first and disposition == "DENY" for seq, _, disposition, *_ in stored))
         return Response(response, media_type="application/json")
 
     @app.get("/results/{sequence_id}")

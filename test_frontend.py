@@ -31,8 +31,15 @@ def page(server, browser):  # noqa: F811
     ctx.close()
 
 
+def view(page, name):
+    """The overview has four views, opened from the row of figures on top."""
+    page.click(f'#views [data-view="{name}"]')
+    page.wait_for_selector(f"#view-{name}:not([hidden])")
+
+
 def test_the_overview_shows_the_five_criteria_with_what_is_not_proven(page):
     sign_in(page, page.url_base, "zed")
+    view(page, "score")
     expect(page.locator("#scCards .criterion")).to_have_count(5)
     text = page.inner_text("#scCards")
     assert all(f"{w}%" in text for w in (30, 25, 20, 15, 10)) and text.lower().count("not proven") == 5
@@ -65,6 +72,7 @@ def test_a_new_quarter_loads_while_claims_run_and_the_old_claim_keeps_its_table(
         for is_new, says in zip(fresh, row):
             assert ("NOT_EVALUABLE" in says) == (q == "2027Q2" and not is_new) if says else True, (q, is_new, says)
     tab(page, "command")                                                        # the claim map has the new limit, the old ones stay
+    view(page, "claim")
     page.fill("#dayCode", "Z4001")
     expect(page.locator("#dayQuarters [data-q='2027Q2']")).to_have_attribute("data-pays", "3")
     expect(page.locator("#dayQuarters [data-q='2027Q1']")).to_have_attribute("data-pays", "2")
@@ -86,6 +94,7 @@ def test_a_date_without_a_table_says_why_and_offers_only_what_can_be_loaded(page
     quarters = "#dayQuarters .quarter"
     drop = """n => { const r = document.getElementById('dayPick'); r.value = r.max - n; r.dispatchEvent(new Event('input', {bubbles: true})); }"""
     sign_in(page, page.url_base, "bob")
+    view(page, "claim")
     page.fill("#dayCode", "Z4001")
     expect(page.locator(quarters)).to_have_count(4)
     expect(page.locator(quarters).last).to_contain_text("not loaded yet")
@@ -110,6 +119,7 @@ def test_the_load_button_opens_the_quarter_of_the_claim(page):
     waiting = [{"folder": "a", "quarters": ["2030Q1"]}]
     page.route("**/incoming", lambda route: route.fulfill(json={"folders": waiting}))
     sign_in(page, page.url_base, "bob")
+    view(page, "claim")
     next_one = page.locator("#dayQuarters .quarter").last.get_attribute("data-q")
     waiting.append({"folder": "b", "quarters": [next_one]})
     tab(page, "claims"); tab(page, "command")
@@ -121,6 +131,7 @@ def test_the_load_button_opens_the_quarter_of_the_claim(page):
 
 def test_the_date_of_service_picks_the_table_on_the_first_screen(page):
     sign_in(page, page.url_base, "ann")
+    view(page, "claim")
     expect(page.locator("#dayQuarters .quarter").first).to_contain_text("2026Q3")
     page.fill("#dayCode", "Z4001")
     def pick(day, units):
@@ -145,6 +156,7 @@ def test_the_map_shows_the_limits_of_the_source_table_for_every_code(page):
     codes = sorted({c for c, _ in limits if c.startswith("Z40")})
     assert len(codes) == 7
     sign_in(page, page.url_base, "ann")
+    view(page, "claim")
     offered = page.eval_on_selector_all("#dayCodes option", "o => o.map(x => x.value)")
     assert offered == codes
     for code in codes:
@@ -161,6 +173,7 @@ def test_the_map_shows_the_limits_of_the_source_table_for_every_code(page):
 def test_with_real_tables_the_map_starts_from_a_code_that_was_really_sent(page):
     """The made-up codes are not in the CMS tables: they are neither offered nor picked there."""
     sign_in(page, page.url_base, "zed")
+    view(page, "claim")
     tab(page, "claims")
     page.click("#asText summary")
     page.fill("#claimText", "r1,1,realmode,p,2027-02-01,practitioner,Z1003,,1")
@@ -171,6 +184,7 @@ def test_with_real_tables_the_map_starts_from_a_code_that_was_really_sent(page):
     page.route("**/releases", real)
     page.evaluate("history.replaceState(null, '', '/ui/')")
     page.reload()
+    view(page, "claim")
     page.wait_for_selector("#day:not([hidden])")
     expect(page.locator("#dayCode")).to_have_value("Z1003")
     expect(page.locator("#dayQuarters [data-q='2027Q1']")).to_have_attribute("data-pays", "5")
@@ -179,6 +193,7 @@ def test_with_real_tables_the_map_starts_from_a_code_that_was_really_sent(page):
 
 def test_a_half_typed_code_asks_nothing(page):
     sign_in(page, page.url_base, "ann")
+    view(page, "claim")
     page.locator("#dayResult .outcome").wait_for()
     asked = []
     page.on("request", lambda r: asked.append(r.url) if "/challenge" in r.url else None)
@@ -202,6 +217,7 @@ def test_the_claim_on_the_sign_in_page_is_true(page):
 
 def test_the_overview_says_which_real_tables_were_run_and_which_are_missing(page):
     sign_in(page, page.url_base, "ann")
+    view(page, "speed")
     cells = page.locator("#dataTable td[data-table]")
     expect(cells).to_have_count(10)                                              # five tables, two quarters
     expect(page.locator("#dataTable td.gap")).to_have_count(4)
@@ -211,6 +227,7 @@ def test_the_overview_says_which_real_tables_were_run_and_which_are_missing(page
 
 def test_dragging_the_date_never_shows_an_answer_for_another_date(page):
     sign_in(page, page.url_base, "ann")
+    view(page, "claim")
     expect(page.locator("#dayResult .outcome")).to_have_count(1)
     stale = page.evaluate("""async () => { const r = document.getElementById('dayPick'), out = document.getElementById('dayResult'); let stale = 0;
         for (let i = 0; i < 40; i++) { r.value = i * 5; r.dispatchEvent(new Event('input', {bubbles: true}));
@@ -222,6 +239,7 @@ def test_dragging_the_date_never_shows_an_answer_for_another_date(page):
 
 def test_the_speed_chart_shows_every_run_against_the_limit(page):
     sign_in(page, page.url_base, "ann")
+    view(page, "speed")
     expect(page.locator("#speed .run")).to_have_count(4)
     real = json.loads((HERE / "bench_real_results.json").read_text())
     assert float(page.get_attribute("#gauge", "data-s")) == max(real[k]["end_to_end_s"]["worst"] for k in ("cold", "warm"))   # the dial starts on the real tables
@@ -242,6 +260,7 @@ def test_a_run_is_called_over_or_under_the_limit_by_its_number(page, seconds, sa
         route.fulfill(response=reply, json=card)
     page.route("**/scorecard", changed)
     sign_in(page, page.url_base, "ann")
+    view(page, "speed")
     page.click("#speed .run >> nth=3")
     assert float(page.get_attribute("#gauge", "data-s")) == seconds and page.inner_text("#gaugeText").endswith(says)
     over = page.locator("#speed .run.over")
@@ -328,6 +347,7 @@ def test_the_trace_names_the_rule_the_table_version_and_the_reason(page):
 def test_the_claim_is_dragged_across_dates_and_units(page):
     """The map is drawn from the engines' own answers; dragging the claim changes its date and its units."""
     sign_in(page, page.url_base, "ann")
+    view(page, "claim")
     page.fill("#dayCode", "Z4001")
     first = page.locator("#dayQuarters [data-q='2026Q3']")
     expect(first).to_have_attribute("data-pays", "2")                            # up to 2 units pay in the made-up table
@@ -395,6 +415,7 @@ def test_a_late_preview_never_lands_on_changed_lines(page):
 
 def test_the_recorded_runs_replay_at_their_real_speed(page):
     sign_in(page, page.url_base, "ann")
+    view(page, "speed")
     expect(page.locator("#speed .run")).to_have_count(4)
     full = page.eval_on_selector_all("#speed .bar", "b => b.map(x => x.style.width)")
     page.click("#race")
@@ -447,3 +468,68 @@ def test_no_screen_scrolls_sideways(page, width):
         tab(page, name)
         page.wait_for_timeout(150)
         assert page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth") <= 0, name
+
+
+def test_the_overview_opens_on_live_charts_with_the_numbers_the_service_measured(page):
+    sign_in(page, page.url_base, "zed")
+    expect(page.locator("#view-live")).to_be_visible()
+    expect(page.locator("#view-live .chart svg")).to_have_count(4)
+    expect(page.locator("#endpointTable tbody")).to_contain_text("Overview numbers")
+    for name in ("claim", "speed", "score", "live"):
+        view(page, name)
+        assert page.locator(".view:visible").count() == 1 and page.get_attribute(f"#views [data-view={name}]", "aria-selected") == "true"
+    page.locator("#chTime").scroll_into_view_if_needed()
+    page.evaluate("clearTimeout(liveTimer)")                                     # hold the charts still while one point is read
+    page.wait_for_timeout(300)
+    seen = page.evaluate("""() => { const s = live.seconds.filter((x) => x.p50_ms !== null).pop();
+        return { t: s.t, says: [ms(s.p50_ms), ms(s.p95_ms)], x: CHARTS[0].point.x(s.t) }; }""")
+    box = page.locator("#chTime .plot").bounding_box()
+    page.mouse.move(box["x"] + seen["x"], box["y"] + 60)
+    expect(page.locator("#chTime .tip")).to_have_attribute("data-t", str(seen["t"]))
+    assert "Z4005" in page.inner_text("[data-view=claim]")                       # the figure on top says which claim it is about
+    assert all(text in page.inner_text("#chTime .tip") for text in seen["says"])   # the tip says what was measured, not a drawn value
+    assert page.locator(".tip:visible").count() == 4                             # one second, read across all four charts
+    page.mouse.move(5, 5)
+    assert page.evaluate("live.window_s") == 60                                  # the last minute first, five minutes on request
+    page.click("#range [data-s='300']")
+    expect(page.locator("#chTime svg")).to_contain_text("5 min ago")
+    assert page.get_attribute("#range [data-s='300']", "aria-pressed") == "true"
+    page.click("#asNumbers summary")
+    expect(page.locator("#secondTable tbody tr").first).to_be_visible()          # the same numbers without a mouse
+
+
+def test_the_short_test_run_fills_the_charts_and_counts_every_answer(page):
+    sign_in(page, page.url_base, "zed")
+    lines = "fetch('/health').then(r => r.json()).then(r => r.lines_received)"
+    before = page.evaluate(lines)
+    page.click("#testLoad")
+    expect(page.locator("#loadNote")).to_contain_text("decided and stored")
+    page.wait_for_timeout(1500)
+    page.click("#testLoad")                                                      # the same button stops it
+    expect(page.locator("#loadNote")).to_contain_text("Test finished")
+    sent, answered = page.evaluate("document.getElementById('loadNote').textContent.match(/[\\d,]+(?= made-up lines sent| answered)/g).map(x => Number(x.replaceAll(',', '')))")
+    assert sent == answered == page.evaluate(lines) - before > 0
+    assert page.evaluate("call('GET', '/metrics').then(r => r.totals.lines)") >= sent
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_no_text_is_oversized_or_too_small_to_read(page, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    page.goto(page.url_base + "/")
+    sizes = """() => { const found = {}; const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        while (walk.nextNode()) { const e = walk.currentNode.parentElement; if (walk.currentNode.textContent.trim() && e.getClientRects().length) found[parseFloat(getComputedStyle(e).fontSize)] = e.outerHTML.slice(0, 90); }
+        return found; }"""
+    def check(where):
+        found = {float(k): v for k, v in page.evaluate(sizes).items()}
+        assert max(found) <= 28 and min(found) >= 12, (where, found[max(found)], found[min(found)])
+    check("sign in")
+    sign_in(page, page.url_base, "zed")
+    for name in ("live", "claim", "speed", "score"):
+        view(page, name)
+        page.wait_for_timeout(200)
+        check(name)
+        assert page.evaluate("document.documentElement.scrollWidth - document.documentElement.clientWidth") <= 0, name
+    for name in ("claims", "rules", "sim", "releases", "evidence", "proof", "demo"):
+        tab(page, name)
+        page.wait_for_timeout(200)
+        check(name)
