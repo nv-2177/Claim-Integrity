@@ -5,7 +5,7 @@
 The sections below are the build log, written as the work went. Where they say real files were "not received" or a
 check was "not run", this section replaces them.
 
-- Tests: 475 pass, coverage 94% (`python -m coverage run -m pytest`, 90% gate). CI on GitHub Actions: 13 runs up to
+- Tests: 485 pass, coverage 93% (`python -m coverage run -m pytest`, 90% gate). CI on GitHub Actions: 13 runs up to
   3aac075, 10 passed; the 3 failures were each fixed by the next commit. The run on 3574be1 failed two tests, both
   reproduced and fixed: typing in the rule form right after Edit was overwritten when the saved version arrived, and a
   memory clean-up over old objects stalled the process (169 ms measured here, limit 100). The proofs now set aside the
